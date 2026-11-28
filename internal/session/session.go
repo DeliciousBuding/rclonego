@@ -68,15 +68,23 @@ func Publish(dataDir, address string) error {
 	return os.WriteFile(filepath.Join(dataDir, "instance.json"), raw, 0o600)
 }
 
-func Discover(dataDir string) (Info, string, error) {
+func DiscoverInfo(dataDir string) (Info, error) {
 	var result Info
 	raw, err := os.ReadFile(filepath.Join(dataDir, "instance.json"))
 	if err != nil {
-		return result, "", err
+		return result, err
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+func Discover(dataDir string) (Info, string, error) {
+	result, err := DiscoverInfo(dataDir)
+	if err != nil {
 		return result, "", err
 	}
-	raw, err = os.ReadFile(filepath.Join(dataDir, "api-token"))
+	raw, err := os.ReadFile(filepath.Join(dataDir, "api-token"))
 	return result, strings.TrimSpace(string(raw)), err
 }

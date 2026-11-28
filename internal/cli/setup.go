@@ -71,11 +71,7 @@ func setupRequest(args []string) (method, path string, body any, key string, err
 		}
 		if len(args) == 4 && args[1] == "create" && args[2] == "--file" {
 			var raw []byte
-			if args[3] == "-" {
-				raw, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
-			} else {
-				raw, err = os.ReadFile(args[3])
-			}
+			raw, err = readCommandBytes(args[3])
 			if err != nil {
 				return
 			}

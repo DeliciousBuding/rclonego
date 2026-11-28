@@ -116,13 +116,31 @@ func agentRequest(args []string) (method, path string, body any, key string, err
 	return
 }
 
+func readCommandBytes(name string) ([]byte, error) {
+	const limit = 1 << 20
+	var reader io.Reader = os.Stdin
+	if name != "-" {
+		file, err := os.Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		reader = file
+	}
+	raw, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > limit {
+		return nil, errors.New("command file must not exceed 1 MiB")
+	}
+	return raw, nil
+}
+
 func readCommandFile(name string, value any) error {
-	raw, err := os.ReadFile(name)
+	raw, err := readCommandBytes(name)
 	if err != nil {
 		return err
-	}
-	if len(raw) > 1<<20 {
-		return errors.New("command file must not exceed 1 MiB")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()

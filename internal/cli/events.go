@@ -18,10 +18,20 @@ func watchEvents(ctx context.Context, options cliOptions, endpoint string, out, 
 		return cliError(stderr, options.json, err)
 	}
 	request.Header.Set("Accept", "text/event-stream")
-	authenticateCLIRequest(request)
+	if err := authenticateCLIRequest(request); err != nil {
+		return cliError(stderr, options.json, err)
+	}
 	client := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			_ = cliError(stderr, options.json, ctx.Err())
+			return 3
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			_ = cliError(stderr, options.json, ctx.Err())
+			return 130
+		}
 		return cliError(stderr, options.json, err)
 	}
 	defer response.Body.Close()

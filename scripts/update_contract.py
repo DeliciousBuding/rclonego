@@ -1,13 +1,21 @@
 """Refresh typed OpenAPI from public Go fields and explicit transport contracts."""
+import argparse
 from pathlib import Path
 import json
 import re
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--check", action="store_true",
+                    help="fail if committed OpenAPI differs from generated contract")
+args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[1]
 schemas, embedded = {}, {}
 
 
 def field_schema(kind):
+    if kind == "[]byte":
+        return {"type": ["string", "null"], "format": "byte"}
     if kind.startswith("*"):
         result = field_schema(kind[1:])
         return {"anyOf": [result, {"type": "null"}]}
@@ -153,6 +161,7 @@ request_types = {
     ("POST", "/api/v1/accounts/{id}/{action}"): "AnswerRequest",
     ("POST", "/api/v1/automations"): "AutomationRequest",
     ("PUT", "/api/v1/automations/{id}"): "AutomationRequest",
+    ("POST", "/api/v1/files/actions"): "FileActionRequest",
 }
 for kind in request_types.values():
     if kind in schemas:
@@ -172,7 +181,8 @@ for endpoint, kind in {
     "/api/v1/accounts/{id}": "AccountView", "/api/v1/settings": "Settings", "/api/v1/overview": "Overview",
     "/api/v1/remotes": "[]RemoteInfo", "/api/v1/remotes/{name}/quota": "RemoteQuota",
     "/api/v1/remotes/{name}/info": "StorageInfo", "/api/v1/storage/usage": "DirectoryUsage",
-    "/api/v1/mounts": "[]MountView", "/api/v1/jobs": "Jobs",
+    "/api/v1/mounts": "[]MountView", "/api/v1/mounts/targets": "MountTargets",
+    "/api/v1/files/preview": "FilePreview", "/api/v1/jobs": "Jobs",
     "/api/v1/workflow-definitions": "[]WorkflowDefinition", "/api/v1/runs": "[]Run",
     "/api/v1/runs/{id}": "RunReport", "/api/v1/runs/{id}/report": "RunReport",
     "/api/v1/jobs/{id}": "Job", "/api/v1/jobs/log": "JobLog", "/api/v1/browse": "BrowseResult",
@@ -216,6 +226,7 @@ for method, endpoint, kind, status in [
     ("PUT", "/api/v1/automations/{id}", "Automation", 201),
     ("DELETE", "/api/v1/automations/{id}", "OK", 200),
     ("POST", "/api/v1/automations/{id}/trigger", "OK", 200),
+    ("POST", "/api/v1/files/actions", "Job", 202),
 ]:
     response(method, endpoint, kind, status)
 descriptions = {
@@ -229,6 +240,9 @@ descriptions = {
     "/api/v1/events/watch": "SSE stream. Event IDs are cursors; reconnect with after or Last-Event-ID. Expired cursors return 410.",
     "/api/v1/tokens/tasks": "Owner-issued session grant for specific transfer operations and local/remote path roots.",
     "/api/v1/automations": "Opt-in watch (one-way copy) and interval (saved workflow) triggers use the shared task queue.",
+    "/api/v1/files/preview": "Read a bounded text or image file preview (owner token required).",
+    "/api/v1/files/actions": "Queue scoped folder creation, same-directory rename, or confirmed single-file/empty-folder deletion.",
+    "/api/v1/mounts/targets": "List available local mount targets and platform mount dependency status.",
 }
 paths = {}
 transport = (root / "internal/api/server.go").read_text(encoding="utf-8")
@@ -276,7 +290,7 @@ for method, path in re.findall(r'mux\.HandleFunc\("(\w+) ([^"]+)"', transport):
             {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500}},
             {"name": "directories_only", "in": "query", "schema": {"type": "boolean", "default": False}},
         ]
-    if path == "/api/v1/storage/usage":
+    if path in ("/api/v1/storage/usage", "/api/v1/files/preview"):
         operation["parameters"].append(
             {"name": "path", "in": "query", "required": True, "schema": {"type": "string"}})
     if path == "/api/v1/runs" and method == "GET":
@@ -318,5 +332,12 @@ document = {"openapi": "3.1.0", "info": {"title": "RcloneGo Local API", "version
             "components": {"securitySchemes": {"localBearer": {"type": "http", "scheme": "bearer"}},
                            "schemas": schemas}}
 verify_references(document)
-(root / "internal/api/openapi.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-print(f"Updated contract: {len(paths)} paths, {len(schemas)} schemas")
+rendered = json.dumps(document, indent=2) + "\n"
+target = root / "internal/api/openapi.json"
+if args.check:
+    if not target.is_file() or target.read_text(encoding="utf-8") != rendered:
+        raise SystemExit("internal/api/openapi.json is out of date; run python scripts/update_contract.py")
+    print(f"OpenAPI contract matches ({len(paths)} paths, {len(schemas)} schemas).")
+else:
+    target.write_text(rendered, encoding="utf-8", newline="\n")
+    print(f"Updated contract: {len(paths)} paths, {len(schemas)} schemas")

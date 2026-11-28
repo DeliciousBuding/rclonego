@@ -27,77 +27,78 @@ import (
 
 const appVersion = version.Version
 
-const cliHelp = `RcloneGo — 本机数据工作台
+const cliHelp = `RcloneGo — Local transfer & verification workspace / 本机数据工作台
 
-用法：
-  rclonego                         打开原生客户端
-  rclonego serve [启动参数]          只运行本机 API 和任务队列
-  rclonego <命令> [选项]
+Usage / 用法:
+  rclonego                         Open native desktop app / 打开原生客户端
+  rclonego serve [flags]           Run local API and scheduler only / 仅运行本机 API 与调度器
+  rclonego <command> [options]
 
-命令：
-  status                                   查看上传和队列状态
-  jobs [list]                              列出任务
-  jobs show <任务ID>                        查看一个任务的完整状态
-  jobs add --name <名称> --source <源> --destination <目标>
+Status & Health / 状态与健康:
+  health                           Check service readiness (/api/v1/health) / 检查服务就绪态
+  status                           Overview of active transfer and queue / 查看上传和队列状态
+  doctor                           Engine and platform diagnostics / 引擎与平台诊断
+  resources                        Process CPU/memory and threads / 查看进程资源和线程
+  diagnostics --json               Redacted aggregate diagnostics / 导出脱敏诊断数据
+
+Tasks / 任务队列:
+  jobs [list]                      List queue and recent jobs / 列出任务
+  jobs show <id>                   Show full job state / 查看任务详情
+  jobs add --name <n> --source <s> --destination <d>
            [--operation copy|copyto|sync|check] [--transfers 2] [--checkers 4]
-           [--bandwidth 4M] [--checksum] [--allow-delete]
+           [--bandwidth 4M] [--checksum] [--allow-delete] [--preview-id <id>]
            [--chunk-size 16M] [--buffer-size 8M] [--cpu-parallelism 2]
-           [--include <规则>] [--exclude <规则>] [--immutable]
-           [--at <RFC3339时间>] [--idempotency-key <请求标识>]
-  jobs add --file <任务.json>               从结构化请求创建任务
-  jobs retry|cancel|delete <任务ID>          操作任务
-  jobs edit <任务ID> --file <参数.json>      调整等待任务的参数和计划时间
-  jobs up|down <任务ID>                     调整等待顺序
-  jobs log <任务ID>                         查看日志
-  mounts [list]                            列出盘符映射
-  mounts start|stop <映射ID>                 挂载或卸载
-  mounts cache <映射ID>                     查看所属挂载的 VFS 缓存与写回
-  offline --file <副本.json>                创建持久化离线副本任务
-  logs cleanup                             按保留规则清理任务日志
-  remotes [list]                           列出云端账户
-  accounts quota <远端名称>                 读取服务提供的账户容量，不扫描文件
-  handoff status|preview --file <json>|begin --file <json>|return
-  accounts info <远端名称>                  查看后端能力和校验算法
-  usage <本机绝对路径或remote:path>          按需统计文件数和目录大小
-  remotes reconnect <远端名称>              开始独立账户授权会话
-  queue pause|resume|recover               暂停、继续或恢复持久化故障后的队列
-  theme [light|dark|system]                 查看或切换外观
-  settings                                查看持久化默认参数
-  settings --file <设置.json>              保存 appearance 或 defaults
-  external --file <配置.json>              配置现有上传器的 RC 与所有者
-  resources                               查看进程资源和线程
-  bandwidth <任务ID或外部ID> <4M|off>        调整运行限速
-  workflows list|save --file <json>|run <ID>|delete <ID>
-  runs list [--offset 0 --limit 100]         分页执行记录
-  runs report|wait|watch|pause|resume|retry|cancel <ID>
-  doctor                                    引擎与平台诊断
-  jobs preview --file <json>                 预览，sync 提交时使用返回的 preview_id
-  jobs pause <ID>                            中断当前任务，保留可恢复状态
-  events [--after <cursor>] [--limit <count>] 持久状态事件，最多 500 条
-  events watch [--after <cursor>]            持续观察事件；--json 输出逐行 JSON
-  browse <本机绝对路径或remote:path> [--directories --offset 0 --limit 100]
-  files preview <文件路径>                   预览文本或图片
-  files mkdir|rename|delete --file <JSON>    文件更改进入任务队列
-  mounts targets                           查看可用挂载目标和依赖
-  automations list|save --file <json>|edit <ID> --file <json>|delete|trigger <ID>
-  tokens read [--ttl 3600]|tasks --file <grant.json>|revoke <ID>
-  schema                                    离线输出 OpenAPI 契约
-  licenses                                  离线查看随程序嵌入的许可文本
-  diagnostics --json                        导出不含路径、账户、日志的诊断数据
+           [--include <rule>] [--exclude <rule>] [--immutable]
+           [--at <RFC3339>] [--idempotency-key <key>]
+  jobs add --file <task.json|->    Create job from JSON file or stdin / 从 JSON 创建任务
+  jobs preview --file <json|->     Dry-run preview (required for sync) / 预览变更
+  jobs wait <id>                   Wait for a job to finish / 等待单任务完成
+  jobs edit <id> --file <json|->   Update pending job parameters / 调整等待任务参数
+  jobs pause|retry|cancel|delete <id>
+  jobs up|down <id>                Reorder pending jobs / 调整等待顺序
+  jobs log <id>                    Read job log / 查看任务日志
+  queue pause|resume|recover       Pause, resume or recover scheduler / 队列控制
+  bandwidth <id> <4M|off>          Adjust live bandwidth limit / 调整运行限速
+
+Workflows, Runs & Automations / 工作流、执行与自动任务:
+  workflows list|save --file <json|->|run <id> [--idempotency-key <k>]|delete <id>
+  runs list [--offset 0 --limit 100]
+  runs report|wait|watch|pause|resume|retry|cancel <id>
+  automations list|save --file <json|->|edit <id> --file <json|->|delete|trigger <id>
+  events [--after <cursor>] [--limit <count>]
+  events watch [--after <cursor>]  Stream events (NDJSON with --json) / 持续观察事件
+  workflow --name <n> --source <dir> --destination <dst> --idempotency-key <k> [--proof <json>]
+
+Files, Mounts & Accounts / 文件、挂载与账户:
+  browse <abs-local|remote:path> [--directories --offset 0 --limit 100]
+  usage <abs-local|remote:path>    On-demand directory statistics / 按需统计目录大小
+  files preview <path>             Preview text or image (owner token) / 预览文本或图片
+  files mkdir|rename|delete --file <json|->
+  mounts [list]|targets|start <id>|stop <id>|cache <id>
+  offline --file <copy.json|->     Queue an offline copy / 创建离线副本任务
+  remotes [list]|reconnect <name>
+  accounts quota <name>|info <name>|providers|create --file <json|->|show <id>|answer <id> --stdin|cancel <id>
+
+Engine, Settings, Security & Contracts / 引擎、设置、令牌与契约:
   engine status|install [--archive <zip>]|select <path>
-  accounts providers|create --file <json>|show <ID>|answer <ID> --stdin|cancel <ID>
-  workflow --name <名称> --source <本机根目录> --destination <目标>
-           --idempotency-key <标识> [--proof <排除证明.json>]
-  api                                      查看 API 能力
+  settings [--file <json|->]       Read or update defaults/appearance / 查看或保存默认设置
+  theme [light|dark|system]        Get or set appearance / 查看或切换外观
+  tokens read [--ttl 3600]|tasks --file <grant.json|->|revoke <id>
+  external --file <json|->         Configure observed external RC / 配置外部观察
+  handoff status|preview --file <json|->|begin --file <json|->|return
+  logs cleanup                     Clean expired task logs / 清理任务日志
+  api                              Show API capabilities / 查看 API 能力
+  schema                           Print offline OpenAPI contract / 离线输出 OpenAPI 契约
+  licenses                         Print embedded license notices / 离线查看嵌入许可文本
 
-通用选项：
-  --api <URL>       默认发现本机实例，可用 RCLONEGO_API 设置
-  --json            输出 JSON，便于 Agent 和脚本处理
-  --timeout <时长>  默认 15s
-  --help            查看命令说明
-  --version         查看版本
+Global Options / 通用选项:
+  --api <URL>       Loopback API URL (default: auto-discover or RCLONEGO_API)
+  --json            Structured JSON output for agents and scripts
+  --timeout <dur>   Request/wait timeout (default: 15s; 1h for wait/watch; 10m for engine install)
+  --help            Show this help
+  --version         Show version
 
-任务默认复制；同步删除必须显式开启 --allow-delete。
+Copy never deletes; sync requires a matching preview_id and --allow-delete.
 `
 
 type cliOptions struct {
@@ -112,7 +113,7 @@ func IsCLI(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "status", "jobs", "mounts", "remotes", "queue", "theme", "api", "help", "--help", "-h", "--version":
+	case "status", "health", "jobs", "mounts", "remotes", "queue", "theme", "api", "help", "--help", "-h", "--version":
 		return true
 	case "resources", "bandwidth", "workflow", "workflows", "runs", "doctor", "settings", "external", "engine", "accounts", "handoff", "events", "schema", "diagnostics", "licenses", "browse", "usage", "automations", "tokens", "offline", "logs", "files":
 		return true
@@ -165,7 +166,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if len(command) > 1 && command[0] == "engine" && command[1] == "install" && !options.timeoutExplicit {
 		options.timeout = 10 * time.Minute
 	}
-	if len(command) > 1 && command[0] == "events" && command[1] == "watch" && !options.timeoutExplicit {
+	if !options.timeoutExplicit && ((len(command) > 1 && command[0] == "events" && command[1] == "watch") ||
+		(len(command) == 3 && command[0] == "runs" && (command[1] == "wait" || command[1] == "watch")) ||
+		(len(command) == 3 && command[0] == "jobs" && command[1] == "wait")) {
 		options.timeout = time.Hour
 	}
 	if options.api == "" {
@@ -173,7 +176,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return cliError(stderr, options.json, err)
 		}
-		info, _, err := session.Discover(dir)
+		info, err := session.DiscoverInfo(dir)
 		if err != nil {
 			return cliError(stderr, options.json, errors.New("no running instance; start rclonego or rclonego serve"))
 		}
@@ -196,6 +199,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	if len(command) == 3 && command[0] == "runs" && (command[1] == "wait" || command[1] == "watch") {
 		return waitRun(ctx, options, command, stdout, stderr)
+	}
+	if len(command) == 3 && command[0] == "jobs" && command[1] == "wait" {
+		return waitJob(ctx, options, command, stdout, stderr)
 	}
 	if len(command) > 1 && command[0] == "events" && command[1] == "watch" {
 		return watchEvents(ctx, options, path, stdout, stderr)
@@ -310,13 +316,13 @@ func cliRequest(args []string) (method, path string, body any, key string, err e
 			err = fmt.Errorf("%s requires --file <JSON>", args[0])
 			break
 		}
-		raw, readErr := os.ReadFile(args[2])
-		err = readErr
-		if err == nil {
-			var value json.RawMessage
-			err = json.Unmarshal(raw, &value)
-			body = value
-			method = http.MethodPut
+		var value json.RawMessage
+		err = readCommandFile(args[2], &value)
+		body = value
+		method = http.MethodPut
+	case "health":
+		if exact(1) {
+			path = "/api/v1/health"
 		}
 	case "workflow":
 		set := flag.NewFlagSet("workflow", flag.ContinueOnError)
@@ -373,13 +379,9 @@ func cliRequest(args []string) (method, path string, body any, key string, err e
 			break
 		}
 		if len(args) == 5 && args[1] == "edit" && args[3] == "--file" {
-			raw, readErr := os.ReadFile(args[4])
-			err = readErr
-			if err == nil {
-				var request core.JobUpdateRequest
-				err = json.Unmarshal(raw, &request)
-				body = request
-			}
+			var request core.JobUpdateRequest
+			err = readCommandFile(args[4], &request)
+			body = request
 			method, path = http.MethodPut, "/api/v1/jobs/"+url.PathEscape(args[2])
 			break
 		}
@@ -387,7 +389,7 @@ func cliRequest(args []string) (method, path string, body any, key string, err e
 			break
 		}
 		switch args[1] {
-		case "show":
+		case "show", "wait":
 			path = "/api/v1/jobs/" + url.PathEscape(args[2])
 		case "log":
 			path = "/api/v1/jobs/log?id=" + url.QueryEscape(args[2])
@@ -404,7 +406,7 @@ func cliRequest(args []string) (method, path string, body any, key string, err e
 			}
 			body = map[string]any{"id": args[2], "action": "move", "delta": delta}
 		default:
-			err = errors.New("jobs accepts list, add, retry, cancel, delete, up, down or log")
+			err = errors.New("jobs accepts list, show, wait, add, preview, edit, pause, retry, cancel, delete, up, down or log")
 		}
 	case "mounts":
 		if len(args) == 2 && args[1] == "targets" {
@@ -435,12 +437,8 @@ func cliRequest(args []string) (method, path string, body any, key string, err e
 			break
 		}
 		var request core.FileActionRequest
-		raw, readErr := os.ReadFile(args[3])
-		err = readErr
-		if err == nil {
-			err = json.Unmarshal(raw, &request)
-		}
-		if request.Operation != "" && request.Operation != args[1] {
+		err = readCommandFile(args[3], &request)
+		if err == nil && request.Operation != "" && request.Operation != args[1] {
 			err = errors.New("file operation differs from command")
 			break
 		}
@@ -545,17 +543,8 @@ func parseJobCLI(args []string) (core.JobCreateRequest, string, error) {
 		if conflict {
 			return request, "", errors.New("--file cannot be combined with task fields")
 		}
-		data, err := os.ReadFile(*file)
-		if err != nil {
+		if err := readCommandFile(*file, &request); err != nil {
 			return request, "", err
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		if err = decoder.Decode(&request); err != nil {
-			return request, "", err
-		}
-		if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-			return request, "", errors.New("task file must contain one JSON value")
 		}
 	} else {
 		request.Includes = includes
@@ -579,6 +568,8 @@ func parseJobCLI(args []string) (core.JobCreateRequest, string, error) {
 	return request, *key, nil
 }
 
+const maxCLIResponseBytes = 16 << 20
+
 func callAPI(ctx context.Context, base, method, path string, body any, key string) ([]byte, error) {
 	var data []byte
 	if body != nil {
@@ -600,16 +591,21 @@ func callAPI(ctx context.Context, base, method, path string, body any, key strin
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
-	authenticateCLIRequest(req)
+	if err := authenticateCLIRequest(req); err != nil {
+		return nil, err
+	}
 	client := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to %s: %w", base, err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCLIResponseBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(raw) > maxCLIResponseBytes {
+		return nil, fmt.Errorf("API response exceeded %d bytes", maxCLIResponseBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var failure APIError
@@ -626,17 +622,26 @@ func callAPI(ctx context.Context, base, method, path string, body any, key strin
 	return raw, nil
 }
 
-func authenticateCLIRequest(req *http.Request) {
-	tokenFile := os.Getenv("RCLONEGO_TOKEN_FILE")
-	if tokenFile == "" {
-		dir, err := session.DataDir()
-		if err == nil {
-			tokenFile = filepath.Join(dir, "api-token")
+func authenticateCLIRequest(req *http.Request) error {
+	if explicit := os.Getenv("RCLONEGO_TOKEN_FILE"); explicit != "" {
+		rawToken, err := os.ReadFile(explicit)
+		if err != nil {
+			return fmt.Errorf("read RCLONEGO_TOKEN_FILE: %w", err)
+		}
+		token := strings.TrimSpace(string(rawToken))
+		if token == "" {
+			return errors.New("RCLONEGO_TOKEN_FILE is empty")
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		return nil
+	}
+	dir, err := session.DataDir()
+	if err == nil {
+		if rawToken, err := os.ReadFile(filepath.Join(dir, "api-token")); err == nil {
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(rawToken)))
 		}
 	}
-	if rawToken, err := os.ReadFile(tokenFile); err == nil {
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(rawToken)))
-	}
+	return nil
 }
 
 func printCLIResult(out io.Writer, args []string, raw []byte) error {

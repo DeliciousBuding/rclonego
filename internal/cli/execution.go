@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"time"
 
 	"github.com/DeliciousBuding/rclonego/internal/core"
@@ -35,21 +33,8 @@ func executionRequest(args []string) (method, path string, body any, key string,
 			return
 		}
 		if len(args) == 4 && args[1] == "save" && args[2] == "--file" {
-			raw, e := os.ReadFile(args[3])
-			if e != nil {
-				err = e
-				return
-			}
 			var definition core.WorkflowDefinition
-			decoder := json.NewDecoder(bytes.NewReader(raw))
-			decoder.DisallowUnknownFields()
-			if err = decoder.Decode(&definition); err != nil {
-				return
-			}
-			if e := decoder.Decode(&struct{}{}); e != io.EOF {
-				err = errors.New("workflow file must contain one JSON value")
-				return
-			}
+			err = readCommandFile(args[3], &definition)
 			method, body = http.MethodPost, definition
 			return
 		}
@@ -141,6 +126,58 @@ func printExecution(out io.Writer, args []string, raw []byte) error {
 	return nil
 }
 
+func waitContextExit(ctx context.Context, options cliOptions, stderr io.Writer, fallback error) int {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		_ = cliError(stderr, options.json, ctx.Err())
+		return 3
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		_ = cliError(stderr, options.json, ctx.Err())
+		return 130
+	}
+	return cliError(stderr, options.json, fallback)
+}
+
+func waitJob(ctx context.Context, options cliOptions, args []string, out, stderr io.Writer) int {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	path := "/api/v1/jobs/" + url.PathEscape(args[2])
+	for {
+		raw, err := callAPI(ctx, options.api, http.MethodGet, path, nil, "")
+		if err != nil {
+			return waitContextExit(ctx, options, stderr, err)
+		}
+		var job core.Job
+		if err = json.Unmarshal(raw, &job); err != nil {
+			return cliError(stderr, options.json, err)
+		}
+		if job.Status == "paused" {
+			if options.json {
+				fmt.Fprintln(out, string(raw))
+			} else {
+				_ = printCLIResult(out, []string{"jobs", "show", args[2]}, raw)
+			}
+			return 4
+		}
+		if job.Status == "completed" || job.Status == "failed" || job.Status == "interrupted" || job.Status == "cancelled" {
+			if options.json {
+				fmt.Fprintln(out, string(raw))
+			} else {
+				_ = printCLIResult(out, []string{"jobs", "show", args[2]}, raw)
+			}
+			if job.Status == "completed" {
+				return 0
+			}
+			return 1
+		}
+		select {
+		case <-ctx.Done():
+			return waitContextExit(ctx, options, stderr, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
 func waitRun(ctx context.Context, options cliOptions, args []string, out, stderr io.Writer) int {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -149,13 +186,13 @@ func waitRun(ctx context.Context, options cliOptions, args []string, out, stderr
 	for {
 		raw, err := callAPI(ctx, options.api, http.MethodGet, path, nil, "")
 		if err != nil {
-			return cliError(stderr, options.json, err)
+			return waitContextExit(ctx, options, stderr, err)
 		}
 		var report core.RunReport
 		if err = json.Unmarshal(raw, &report); err != nil {
 			return cliError(stderr, options.json, err)
 		}
-		terminal := report.Status == "completed" || report.Status == "failed" || report.Status == "interrupted" || report.Status == "cancelled"
+		terminal := report.Status == "completed" || report.Status == "failed" || report.Status == "interrupted" || report.Status == "cancelled" || report.Status == "empty"
 		if report.Status == "paused" {
 			if options.json {
 				fmt.Fprintln(out, string(raw))
@@ -180,11 +217,7 @@ func waitRun(ctx context.Context, options cliOptions, args []string, out, stderr
 		}
 		select {
 		case <-ctx.Done():
-			_ = cliError(stderr, options.json, ctx.Err())
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return 3
-			}
-			return 130
+			return waitContextExit(ctx, options, stderr, ctx.Err())
 		case <-ticker.C:
 		}
 	}

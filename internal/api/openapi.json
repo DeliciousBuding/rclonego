@@ -624,6 +624,93 @@
         }
       }
     },
+    "/api/v1/files/preview": {
+      "get": {
+        "operationId": "get_api_v1_files_preview",
+        "summary": "Read a bounded text or image file preview (owner token required).",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/actions": {
+      "post": {
+        "operationId": "post_api_v1_files_actions",
+        "summary": "Queue scoped folder creation, same-directory rename, or confirmed single-file/empty-folder deletion.",
+        "parameters": [
+          {
+            "name": "X-RcloneGo-Client",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileActionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/storage/usage": {
       "get": {
         "operationId": "get_api_v1_storage_usage",
@@ -1751,6 +1838,35 @@
         }
       }
     },
+    "/api/v1/mounts/targets": {
+      "get": {
+        "operationId": "get_api_v1_mounts_targets",
+        "summary": "List available local mount targets and platform mount dependency status.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MountTargets"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mounts/{id}/cache": {
       "get": {
         "operationId": "get_api_v1_mounts_id_cache",
@@ -2843,112 +2959,6 @@
           }
         }
       }
-    },
-    "/api/v1/files/preview": {
-      "get": {
-        "operationId": "previewFile",
-        "summary": "previewFile",
-        "parameters": [
-          {
-            "name": "path",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FilePreview"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/files/actions": {
-      "post": {
-        "operationId": "queueFileAction",
-        "summary": "queueFileAction",
-        "parameters": [],
-        "responses": {
-          "202": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Job"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FileActionRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/mounts/targets": {
-      "get": {
-        "operationId": "mountTargets",
-        "summary": "mountTargets",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MountTargets"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -3663,6 +3673,79 @@
           }
         }
       },
+      "FilePreview": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "byte"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FileActionRequest": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "is_dir": {
+            "type": "boolean"
+          },
+          "confirm_delete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileVersion": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer"
+          },
+          "is_dir": {
+            "type": "boolean"
+          },
+          "mod_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "HandoffRequest": {
         "type": "object",
         "properties": {
@@ -3986,6 +4069,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "MountTargets": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested": {
+            "type": "string"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/Diagnostic"
+          }
+        }
       },
       "mountProcess": {
         "type": "object",
@@ -4677,6 +4780,12 @@
           {
             "type": "object",
             "properties": {
+              "external": {
+                "type": "boolean"
+              },
+              "owned": {
+                "type": "boolean"
+              },
               "running": {
                 "type": "boolean"
               },
@@ -4688,10 +4797,6 @@
               },
               "rc_port": {
                 "type": "integer"
-              },
-              "external": {
-                "type": "boolean",
-                "description": "Observed mount managed by another process; not adopted by this client."
               }
             }
           }
@@ -4700,6 +4805,16 @@
       "Job": {
         "type": "object",
         "properties": {
+          "file_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "origin": {
             "type": "string"
           },
@@ -4942,9 +5057,6 @@
           },
           "engine_last_error": {
             "type": "string"
-          },
-          "file_version": {
-            "$ref": "#/components/schemas/FileVersion"
           }
         }
       },
@@ -4975,11 +5087,7 @@
               "copy",
               "copyto",
               "sync",
-              "check",
-              "mkdir",
-              "moveto",
-              "deletefile",
-              "rmdir"
+              "check"
             ],
             "default": "copy"
           },
@@ -5873,114 +5981,6 @@
           "paths"
         ],
         "additionalProperties": false
-      },
-      "FilePreview": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "text",
-              "image"
-            ]
-          },
-          "mime": {
-            "type": "string"
-          },
-          "size": {
-            "type": "integer"
-          },
-          "text": {
-            "type": "string"
-          },
-          "data": {
-            "type": "string",
-            "contentEncoding": "base64"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "path",
-          "kind",
-          "mime",
-          "size",
-          "truncated"
-        ]
-      },
-      "FileActionRequest": {
-        "type": "object",
-        "properties": {
-          "operation": {
-            "type": "string",
-            "enum": [
-              "mkdir",
-              "rename",
-              "delete"
-            ]
-          },
-          "path": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "is_dir": {
-            "type": "boolean"
-          },
-          "confirm_delete": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "operation",
-          "path"
-        ]
-      },
-      "MountTargets": {
-        "type": "object",
-        "properties": {
-          "available": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "suggested": {
-            "type": "string"
-          },
-          "dependency": {
-            "$ref": "#/components/schemas/Diagnostic"
-          }
-        },
-        "required": [
-          "available",
-          "suggested",
-          "dependency"
-        ]
-      },
-      "FileVersion": {
-        "type": "object",
-        "properties": {
-          "size": {
-            "type": "integer"
-          },
-          "is_dir": {
-            "type": "boolean"
-          },
-          "mod_time": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "size",
-          "is_dir"
-        ]
       }
     }
   }
