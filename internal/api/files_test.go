@@ -34,6 +34,9 @@ func TestFileAPIKeepsReadAndTaskDelegationBoundaries(t *testing.T) {
 	read := apiRequest(t, server, owner, "POST", "/api/v1/tokens/read", map[string]any{"ttl_seconds": 60})
 	var grant TokenResponse
 	json.Unmarshal(read.Body.Bytes(), &grant)
+	if recorder := apiRequest(t, server, grant.Token, "GET", "/api/v1/files/preview?path="+url.QueryEscape(file), nil); recorder.Code != 403 {
+		t.Fatalf("read token read local file contents: status %d", recorder.Code)
+	}
 	action := core.FileActionRequest{Operation: "delete", Path: file, ConfirmDelete: true}
 	if recorder := apiRequest(t, server, grant.Token, "POST", "/api/v1/files/actions", action); recorder.Code != 403 {
 		t.Fatal("read token queued deletion")

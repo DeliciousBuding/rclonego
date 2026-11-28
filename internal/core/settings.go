@@ -116,21 +116,29 @@ func (a *App) SetBandwidth(ctx context.Context, id, rate string) error {
 		}
 	}
 	port := 0
+	isExternal := false
 	state := a.store.Snapshot()
 	for _, job := range state.Jobs {
 		if job.ID == id && job.Status == "running" {
 			port = job.RCPort
 		}
 	}
-	for _, external := range state.ExternalTransfers {
-		if external.ID == id {
-			port = external.RCPort
+	if port == 0 {
+		for _, external := range state.ExternalTransfers {
+			if external.ID == id {
+				port = external.RCPort
+				isExternal = true
+			}
 		}
 	}
 	if port == 0 {
 		return errors.New("running transfer not found")
 	}
-	if err := a.EngineClient().SetBandwidth(ctx, port, rate); err != nil {
+	client := a.EngineClient()
+	if isExternal {
+		client.RCToken = ""
+	}
+	if err := client.SetBandwidth(ctx, port, rate); err != nil {
 		return err
 	}
 	return a.store.Update(func(state *State) error {

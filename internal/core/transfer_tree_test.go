@@ -33,7 +33,7 @@ func TestQueueReorderPersistsAndScheduleBlocksFirstTask(t *testing.T) {
 	if err = app.queue.Move(two.ID, -1); err != nil {
 		t.Fatal(err)
 	}
-	next, ok := nextPending(app.store.Snapshot().Jobs)
+	next, ok := app.queue.selectRunnableLocked(app.store.Snapshot())
 	if !ok || next.ID != two.ID {
 		t.Fatalf("queue move failed: %+v", next)
 	}
@@ -48,14 +48,21 @@ func TestQueueReorderPersistsAndScheduleBlocksFirstTask(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok = nextPending(app.store.Snapshot().Jobs); ok {
-		t.Fatal("scheduled first task was bypassed")
+	next, ok = app.queue.selectRunnableLocked(app.store.Snapshot())
+	if !ok || next.ID != one.ID {
+		t.Fatalf("ready task behind scheduled task should remain runnable: %+v", next)
 	}
-	if err = app.queue.Move(one.ID, -1); err != nil {
+	if err = app.store.Update(func(state *State) error {
+		for i := range state.Jobs {
+			if state.Jobs[i].ID == one.ID {
+				state.Jobs[i].NotBefore = &future
+			}
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	next, ok = nextPending(app.store.Snapshot().Jobs)
-	if !ok || next.ID != one.ID {
-		t.Fatal("ready task not eligible after explicit reorder")
+	if _, ok = app.queue.selectRunnableLocked(app.store.Snapshot()); ok {
+		t.Fatal("future-scheduled tasks should not run early")
 	}
 }

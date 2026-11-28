@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -80,34 +81,40 @@ func (a *App) RefreshRuntime() { a.runtime.Refresh() }
 func (a *App) UpdateState(fn func(*State) error) error {
 	return a.store.Update(fn)
 }
+func (a *App) JobByKey(key string) (Job, error) {
+	return a.store.JobByKey(strings.TrimSpace(key))
+}
+
 func (a *App) AddJob(request JobCreateRequest) (Job, error) {
+	request.IdempotencyKey = strings.TrimSpace(request.IdempotencyKey)
+	a.queue.addMu.Lock()
+	defer a.queue.addMu.Unlock()
+	if request.WorkflowID != "" || request.ProofPath != "" || request.ProofRoot != "" {
+		return Job{}, errors.New("use the workflow endpoint for dependent tasks and exclusion proofs")
+	}
+	job, err := a.queue.buildJob(request)
+	if err != nil {
+		return Job{}, err
+	}
 	if request.IdempotencyKey != "" {
-		job, err := a.store.JobByKey(request.IdempotencyKey)
+		existing, err := a.store.JobByKey(request.IdempotencyKey)
 		if err != nil {
 			return Job{}, err
 		}
-		if job.ID != "" {
-			return job, nil
+		if existing.ID != "" {
+			if !sameJobIntent(existing, job) {
+				return Job{}, ErrIdempotencyConflict
+			}
+			return existing, nil
 		}
 	}
-	if err := a.confirmPreview(request); err != nil {
+	if err := a.confirmPreviewJob(job, request.PreviewID); err != nil {
 		return Job{}, err
 	}
-	return a.queue.Add(request)
+	return a.queue.enqueueBuiltLocked(job)
 }
+
 func (a *App) AddWorkflow(request WorkflowRequest) ([]Job, error) {
-	if request.IdempotencyKey != "" {
-		state, err := a.store.RunState(request.IdempotencyKey)
-		if err != nil {
-			return nil, err
-		}
-		if len(state.Runs) > 0 {
-			if state.Runs[0].WorkflowID != request.DefinitionID {
-				return nil, errors.New("idempotency key belongs to another workflow")
-			}
-			return state.Jobs, nil
-		}
-	}
 	return a.queue.AddWorkflow(request)
 }
 func (a *App) UpdateParameters(id string, request JobUpdateRequest) error {
@@ -141,7 +148,13 @@ func (a *App) Remotes(ctx context.Context) ([]RemoteInfo, error) {
 	return a.EngineClient().Remotes(ctx)
 }
 func (a *App) InspectMounts(ctx context.Context) ([]MountView, error) {
-	return inspectMounts(ctx, a.store.Snapshot().Mounts)
+	state := a.store.Snapshot()
+	mounts, err := inspectMounts(ctx, state.Mounts)
+	if err != nil {
+		return mounts, err
+	}
+	annotateMountOwnership(mounts, state)
+	return mounts, nil
 }
 func (a *App) StartMount(ctx context.Context, cfg MountConfig) (int, error) {
 	a.mountMu.Lock()

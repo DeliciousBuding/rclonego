@@ -456,14 +456,33 @@ func (s *automationService) tick(ctx context.Context) {
 	s.operationMu.Lock()
 	defer s.operationMu.Unlock()
 	now := s.now().UTC()
-	current := s.app.store.automationSnapshot()
-	exists := map[string]bool{}
-	for _, item := range current {
-		exists[item.ID] = true
+	initial := s.app.store.automationSnapshot()
+	ids := make([]string, 0, len(initial))
+	for _, item := range initial {
+		ids = append(ids, item.ID)
+	}
+	for _, id := range ids {
 		if ctx.Err() != nil {
 			break
 		}
+		// Reload each rule immediately before processing because an earlier
+		// watch rule may have released operationMu during its directory scan.
+		var item Automation
+		found := false
+		for _, candidate := range s.app.store.automationSnapshot() {
+			if candidate.ID == id {
+				item, found = candidate, true
+				break
+			}
+		}
+		if !found {
+			continue
+		}
 		s.process(ctx, item, now)
+	}
+	exists := map[string]bool{}
+	for _, item := range s.app.store.automationSnapshot() {
+		exists[item.ID] = true
 	}
 	for id, state := range s.observed {
 		if !exists[id] {
@@ -620,9 +639,29 @@ func (s *automationService) processWatch(ctx context.Context, item Automation, n
 	if !state.scanAfter.IsZero() && now.Before(state.scanAfter) {
 		return
 	}
+	source := item.Source
+	itemID := item.ID
+	s.operationMu.Unlock()
 	scanCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	snapshot, err := s.scan(scanCtx, item.Source)
+	snapshot, err := s.scan(scanCtx, source)
 	cancel()
+	s.operationMu.Lock()
+	var currentItem Automation
+	found := false
+	for _, candidate := range s.app.store.automationSnapshot() {
+		if candidate.ID == itemID {
+			currentItem, found = candidate, true
+			break
+		}
+	}
+	if !found || currentItem.Kind != "watch" || currentItem.Source != source || (!currentItem.Enabled && !currentItem.Requested) || currentItem.Error != "" {
+		return
+	}
+	item = currentItem
+	state = s.observed[item.ID]
+	if state == nil || state.source != item.Source {
+		return
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			s.fail(item.ID, fmt.Errorf("automatic scan: %w", err))

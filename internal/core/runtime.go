@@ -82,9 +82,11 @@ func (r *Runtime) refresh(ctx context.Context) {
 	r.mu.RUnlock()
 	next := RuntimeSnapshot{UpdatedAt: time.Now()}
 	state := r.store.Snapshot()
+	externalClient := client
+	externalClient.RCToken = ""
 	for _, external := range state.ExternalTransfers {
 		view := ExternalTransferView{ExternalTransfer: external, UpdatedAt: next.UpdatedAt}
-		stats, err := client.Stats(ctx, external.RCPort)
+		stats, err := externalClient.Stats(ctx, external.RCPort)
 		if err == nil {
 			view.Available = true
 			view.Stats = stats
@@ -129,6 +131,7 @@ func (r *Runtime) refresh(ctx context.Context) {
 		r.catalogAt = time.Now()
 	}
 	next.Mounts, _ = inspectMounts(ctx, state.Mounts)
+	annotateMountOwnership(next.Mounts, state)
 	r.mu.Lock()
 	r.snapshot = next
 	r.mu.Unlock()

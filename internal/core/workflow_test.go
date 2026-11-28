@@ -34,7 +34,7 @@ func TestWorkflowFailureRetryAndReorderPreserveDependencies(t *testing.T) {
 	if err := app.store.SaveJob(jobs[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := nextRunnable(app.store.Snapshot().Jobs); ok {
+	if _, ok := app.queue.selectRunnableLocked(app.store.Snapshot()); ok {
 		t.Fatal("failed copy was bypassed")
 	}
 	if err := app.queue.Move(jobs[2].ID, -1); err == nil {
@@ -46,7 +46,7 @@ func TestWorkflowFailureRetryAndReorderPreserveDependencies(t *testing.T) {
 	if err := app.queue.Retry(jobs[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	next, ok := nextRunnable(app.store.Snapshot().Jobs)
+	next, ok := app.queue.selectRunnableLocked(app.store.Snapshot())
 	if !ok || next.ID != jobs[0].ID {
 		t.Fatal("retry did not restore the first step")
 	}
@@ -55,7 +55,7 @@ func TestWorkflowFailureRetryAndReorderPreserveDependencies(t *testing.T) {
 	if err := app.store.SaveJob(jobs[2]); err != nil {
 		t.Fatal(err)
 	}
-	next, ok = nextRunnable(app.store.Snapshot().Jobs)
+	next, ok = app.queue.selectRunnableLocked(app.store.Snapshot())
 	if !ok || next.ID != jobs[0].ID {
 		t.Fatal("display order bypassed fixed workflow dependencies")
 	}

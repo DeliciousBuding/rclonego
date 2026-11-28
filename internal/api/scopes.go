@@ -25,6 +25,44 @@ func withGrant(r *http.Request, grant tokenGrant) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), grantContextKey{}, &grant))
 }
 
+func readEndpointAllowed(method, endpoint string) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	switch endpoint {
+	case "/api", "/api/v1", "/api/v1/schema", "/api/v1/health", "/api/v1/handoff",
+		"/api/v1/doctor", "/api/v1/diagnostics", "/api/v1/events", "/api/v1/events/watch",
+		"/api/v1/browse", "/api/v1/storage/usage", "/api/v1/automations", "/api/v1/engine",
+		"/api/v1/providers", "/api/v1/settings", "/api/v1/runtime", "/api/v1/overview",
+		"/api/v1/remotes", "/api/v1/mounts", "/api/v1/mounts/targets", "/api/v1/jobs",
+		"/api/v1/jobs/log", "/api/v1/workflow-definitions", "/api/v1/runs":
+		return true
+	}
+	for _, prefix := range []string{"/api/v1/jobs/", "/api/v1/accounts/", "/api/v1/runs/"} {
+		if strings.HasPrefix(endpoint, prefix) {
+			rest := strings.TrimPrefix(endpoint, prefix)
+			if rest != "" && (!strings.Contains(rest, "/") || (prefix == "/api/v1/runs/" && strings.HasSuffix(rest, "/report") && !strings.Contains(strings.TrimSuffix(rest, "/report"), "/"))) {
+				return true
+			}
+		}
+	}
+	if strings.HasPrefix(endpoint, "/api/v1/remotes/") {
+		rest := strings.TrimPrefix(endpoint, "/api/v1/remotes/")
+		if strings.HasSuffix(rest, "/quota") || strings.HasSuffix(rest, "/info") {
+			name := strings.TrimSuffix(strings.TrimSuffix(rest, "/quota"), "/info")
+			return name != "" && !strings.Contains(name, "/")
+		}
+	}
+	if strings.HasPrefix(endpoint, "/api/v1/mounts/") {
+		rest := strings.TrimPrefix(endpoint, "/api/v1/mounts/")
+		if strings.HasSuffix(rest, "/cache") {
+			id := strings.TrimSuffix(rest, "/cache")
+			return id != "" && !strings.Contains(id, "/")
+		}
+	}
+	return false
+}
+
 func taskEndpointAllowed(method, endpoint string) bool {
 	if method == http.MethodGet {
 		switch endpoint {

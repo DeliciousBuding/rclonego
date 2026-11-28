@@ -176,23 +176,16 @@ func validateFileExecution(ctx context.Context, client RcloneClient, job Job) er
 		return nil
 	}
 	if job.Operation == "moveto" || job.Operation == "mkdir" {
-		parent := job.Source
 		target := job.Source
 		if job.Operation == "moveto" {
 			target = job.Destination
 		}
-		_, parent, _, _ = browsePath(target)
-		entries, truncated, err := fileDirectory(ctx, client, parent)
+		exists, err := filePathExists(ctx, client, target)
 		if err != nil {
 			return err
 		}
-		if truncated {
-			return errors.New("directory is too large to confirm a unique name")
-		}
-		for _, entry := range entries {
-			if strings.EqualFold(entry.Name, FileBaseName(target)) {
-				return errors.New("a file or folder with that name already exists")
-			}
+		if exists {
+			return errors.New("a file or folder with that name already exists")
 		}
 	}
 	if job.Operation == "mkdir" {
@@ -221,38 +214,62 @@ func verifyFileExecution(ctx context.Context, client RcloneClient, job Job) erro
 	if job.Operation != "moveto" || job.DryRun {
 		return nil
 	}
-	_, parent, _, _ := browsePath(job.Source)
-	entries, truncated, err := fileDirectory(ctx, client, parent)
+	sourceExists, err := filePathExists(ctx, client, job.Source)
 	if err != nil {
 		return err
 	}
-	if truncated {
-		return errors.New("rename verification needs a smaller directory")
+	if sourceExists {
+		return errors.New("rename did not remove the source; refresh the folder before retrying")
 	}
-	found := false
-	for _, entry := range entries {
-		if entry.Name == FileBaseName(job.Source) {
-			return errors.New("rename did not remove the source; refresh the folder before retrying")
-		}
-		if entry.Name == FileBaseName(job.Destination) {
-			found = true
-		}
+	destExists, err := filePathExists(ctx, client, job.Destination)
+	if err != nil {
+		return err
 	}
-	if !found {
+	if !destExists {
 		return errors.New("rename destination is unavailable; refresh the folder before retrying")
 	}
 	return nil
 }
 
-func fileDirectory(ctx context.Context, client RcloneClient, value string) ([]DirectoryEntry, bool, error) {
-	root, _, kind, err := browsePath(value)
+func filePathExists(ctx context.Context, client RcloneClient, value string) (bool, error) {
+	root, parent, kind, err := browsePath(value)
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	if kind == "local" {
-		return browseLocal(ctx, root, false)
+		_, err := os.Lstat(root)
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return true, nil
 	}
-	return browseRemote(ctx, client, root, false)
+	// Query only the target name in its parent with file and directory filters
+	// so large directories do not hit the browse cap and bucket-based backends
+	// (S3/GCS/B2) cannot fabricate an empty directory object for a nonexistent path.
+	name := FileBaseName(root)
+	if parent == "" || name == "" {
+		return false, errors.New("invalid remote path")
+	}
+	escaped := escapeWorkflowFilter(name)
+	raw, err := boundedFileCommand(ctx, client, 64<<10, "lsjson", parent, "--no-mimetype", "--include", "/"+escaped, "--include", "/"+escaped+"/")
+	if err != nil {
+		return false, err
+	}
+	var entries []struct {
+		Name string `json:"Name"`
+	}
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name, name) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func fileStat(ctx context.Context, client RcloneClient, value string) (DirectoryEntry, error) {

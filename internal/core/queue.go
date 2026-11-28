@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,10 +11,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+)
+
+var (
+	ErrIdempotencyConflict = errors.New("idempotency key already belongs to a different request")
+	safeLogIDPattern       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 type Queue struct {
@@ -190,58 +197,108 @@ func (q *Queue) loop() {
 			q.storageFailure(err, nil)
 			continue
 		}
-		q.addMu.Lock()
-		snapshot := q.store.Snapshot()
-		var job Job
-		ok := false
-		for _, candidate := range PendingJobs(snapshot.Jobs) {
-			if WorkflowBlocked(snapshot.Jobs, candidate) || (q.blocked != nil && q.blocked(candidate, snapshot)) {
-				continue
-			}
-			if candidate.NotBefore != nil && time.Now().Before(*candidate.NotBefore) {
-				continue
-			}
-			job, ok = candidate, true
-			break
-		}
-		if !ok || snapshot.QueuePaused {
-			q.addMu.Unlock()
-			continue
-		}
-		job.Status = "running" // Reserve before allowing edit/delete/reorder.
-		err := q.store.SaveJob(job)
-		q.addMu.Unlock()
+		job, ctx, cancel, ok, err := q.reserveNext()
 		if err != nil {
 			q.storageFailure(err, nil)
 			continue
 		}
-		q.execute(job)
+		if !ok {
+			continue
+		}
+		q.execute(job, ctx, cancel)
 		q.cleanupLogsIfDue(true)
 	}
 }
 
-func nextRunnable(jobs []Job) (Job, bool) {
-	for _, job := range PendingJobs(jobs) {
-		if WorkflowBlocked(jobs, job) {
-			continue
-		}
-		if job.NotBefore != nil && time.Now().Before(*job.NotBefore) {
+func (q *Queue) selectRunnableLocked(snapshot State) (Job, bool) {
+	if snapshot.QueuePaused {
+		return Job{}, false
+	}
+	for _, job := range snapshot.Jobs {
+		if job.Status == "interrupted" && interruptedProcessActive(job) {
 			return Job{}, false
 		}
-		return job, true
+	}
+	for _, candidate := range PendingJobs(snapshot.Jobs) {
+		if WorkflowBlocked(snapshot.Jobs, candidate) || (q.blocked != nil && q.blocked(candidate, snapshot)) {
+			continue
+		}
+		if candidate.NotBefore != nil && time.Now().Before(*candidate.NotBefore) {
+			continue
+		}
+		return candidate, true
 	}
 	return Job{}, false
 }
 
-func nextPending(jobs []Job) (Job, bool) {
-	pending := PendingJobs(jobs)
-	if len(pending) == 0 {
-		return Job{}, false
+func (q *Queue) reserveNext() (Job, context.Context, context.CancelFunc, bool, error) {
+	q.addMu.Lock()
+	defer q.addMu.Unlock()
+	q.mu.Lock()
+	if q.closed || q.running != "" {
+		q.mu.Unlock()
+		return Job{}, nil, nil, false, nil
 	}
-	if pending[0].NotBefore != nil && time.Now().Before(*pending[0].NotBefore) {
-		return Job{}, false
+	q.mu.Unlock()
+	var reserved Job
+	var ok bool
+	err := q.store.Update(func(state *State) error {
+		candidate, found := q.selectRunnableLocked(*state)
+		if !found {
+			return errNoopUpdate
+		}
+		for i := range state.Jobs {
+			if state.Jobs[i].ID == candidate.ID {
+				if state.Jobs[i].Status != "pending" {
+					return errNoopUpdate
+				}
+				state.Jobs[i].Status = "running"
+				if state.Jobs[i].Origin == "data-ops-console" && state.Handoff != nil {
+					state.Handoff.StartedHere = true
+				}
+				reserved = state.Jobs[i]
+				ok = true
+				return nil
+			}
+		}
+		return errNoopUpdate
+	})
+	if err != nil || !ok {
+		return Job{}, nil, nil, false, err
 	}
-	return pending[0], true
+	ctx, cancel := context.WithCancel(context.Background())
+	q.mu.Lock()
+	q.running = reserved.ID
+	q.cancel = cancel
+	if q.closed {
+		cancel()
+	}
+	q.mu.Unlock()
+	return reserved, ctx, cancel, true, nil
+}
+
+func sameTimePtr(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
+func sameJobIntent(existing, candidate Job) bool {
+	return existing.Operation == candidate.Operation &&
+		existing.Source == candidate.Source &&
+		existing.Destination == candidate.Destination &&
+		existing.AllowDelete == candidate.AllowDelete &&
+		existing.MaxDelete == candidate.MaxDelete &&
+		existing.DryRun == candidate.DryRun &&
+		existing.CreateDirs == candidate.CreateDirs &&
+		existing.VerificationMode == candidate.VerificationMode &&
+		existing.Immutable == candidate.Immutable &&
+		existing.Checksum == candidate.Checksum &&
+		sameTimePtr(existing.NotBefore, candidate.NotBefore) &&
+		strings.Join(existing.Includes, "\x00") == strings.Join(candidate.Includes, "\x00") &&
+		strings.Join(existing.Files, "\x00") == strings.Join(candidate.Files, "\x00") &&
+		strings.Join(existing.Excludes, "\x00") == strings.Join(candidate.Excludes, "\x00")
 }
 
 func (q *Queue) Add(request JobCreateRequest) (Job, error) {
@@ -255,17 +312,26 @@ func (q *Queue) addLocked(request JobCreateRequest) (Job, error) {
 		return Job{}, errors.New("use the workflow endpoint for dependent tasks and exclusion proofs")
 	}
 	request.IdempotencyKey = strings.TrimSpace(request.IdempotencyKey)
-	if request.IdempotencyKey != "" {
-		for _, existing := range q.store.Snapshot().Jobs {
-			if existing.IdempotencyKey == request.IdempotencyKey {
-				return existing, nil
-			}
-		}
-	}
 	job, err := q.buildJob(request)
 	if err != nil {
 		return Job{}, err
 	}
+	if request.IdempotencyKey != "" {
+		existing, err := q.store.JobByKey(request.IdempotencyKey)
+		if err != nil {
+			return Job{}, err
+		}
+		if existing.ID != "" {
+			if !sameJobIntent(existing, job) {
+				return Job{}, ErrIdempotencyConflict
+			}
+			return existing, nil
+		}
+	}
+	return q.enqueueBuiltLocked(job)
+}
+
+func (q *Queue) enqueueBuiltLocked(job Job) (Job, error) {
 	if err := q.store.Update(func(state *State) error {
 		job.Position = lastPosition(state.Jobs) + 1
 		state.Jobs = append(state.Jobs, job)
@@ -382,9 +448,42 @@ func RandomID() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-func (q *Queue) execute(job Job) {
+func safeLogPrefix(jobID string) string {
+	if safeLogIDPattern.MatchString(jobID) {
+		return jobID
+	}
+	sum := sha256.Sum256([]byte(jobID))
+	return "job-" + hex.EncodeToString(sum[:8])
+}
+
+func (q *Queue) finishAborted(job Job, err error) {
+	q.mu.Lock()
+	closing, pausing := q.closing, q.pausing
+	q.mu.Unlock()
+	if closing {
+		q.finish(job, "interrupted", nil, errors.New("service stopped while job was running"))
+	} else if pausing {
+		q.finish(job, "paused", nil, nil)
+	} else {
+		q.finish(job, "cancelled", nil, err)
+	}
+}
+
+func (q *Queue) execute(job Job, ctx context.Context, cancel context.CancelFunc) {
+	defer func() {
+		cancel()
+		q.mu.Lock()
+		q.running = ""
+		q.cancel = nil
+		q.pausing = false
+		q.mu.Unlock()
+	}()
 	client := q.engineClient()
 	beginAttempt(&job)
+	if ctx.Err() != nil {
+		q.finishAborted(job, nil)
+		return
+	}
 	if err := q.validateImmutableSource(job); err != nil {
 		q.finish(job, "failed", nil, err)
 		return
@@ -393,11 +492,19 @@ func (q *Queue) execute(job Job) {
 		q.finish(job, "failed", nil, err)
 		return
 	}
-	fileCtx, fileCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	fileCtx, fileCancel := context.WithTimeout(ctx, 30*time.Second)
 	err := validateFileExecution(fileCtx, client, job)
 	fileCancel()
 	if err != nil {
+		if ctx.Err() != nil {
+			q.finishAborted(job, nil)
+			return
+		}
 		q.finish(job, "failed", nil, err)
+		return
+	}
+	if ctx.Err() != nil {
+		q.finishAborted(job, nil)
 		return
 	}
 	rcPort, err := freePort()
@@ -410,7 +517,7 @@ func (q *Queue) execute(job Job) {
 		q.finish(job, "failed", nil, err)
 		return
 	}
-	logPath := filepath.Join(logDir, fmt.Sprintf("%s-%d.log", job.ID, job.Attempt))
+	logPath := filepath.Join(logDir, fmt.Sprintf("%s-%d.log", safeLogPrefix(job.ID), job.Attempt))
 	if len(job.Files) > 0 {
 		if err := os.WriteFile(logPath+".files", []byte(strings.Join(job.Files, "\n")+"\n"), 0o600); err != nil {
 			q.finish(job, "failed", nil, err)
@@ -429,26 +536,10 @@ func (q *Queue) execute(job Job) {
 	}
 	defer logFile.Close()
 	fmt.Fprintf(logFile, "%s START operation=%s attempt=%d\n", time.Now().Format(time.RFC3339), job.Operation, job.Attempt)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	q.mu.Lock()
-	if q.closed {
-		q.mu.Unlock()
-		cancel()
-		q.finish(job, "interrupted", nil, errors.New("queue closed before launch"))
+	if ctx.Err() != nil {
+		q.finishAborted(job, nil)
 		return
 	}
-	q.running = job.ID
-	q.cancel = cancel
-	q.mu.Unlock()
-	defer func() {
-		cancel()
-		q.mu.Lock()
-		q.running = ""
-		q.cancel = nil
-		q.pausing = false
-		q.mu.Unlock()
-	}()
 
 	cmd := exec.CommandContext(ctx, client.Path, args...)
 	cmd.WaitDelay = 5 * time.Second
@@ -467,6 +558,10 @@ func (q *Queue) execute(job Job) {
 		return
 	}
 	if err := cmd.Start(); err != nil {
+		if ctx.Err() != nil {
+			q.finishAborted(job, nil)
+			return
+		}
 		q.finish(job, "failed", nil, err)
 		return
 	}
@@ -665,6 +760,8 @@ func (q *Queue) finish(job Job, status string, exitCode *int, runErr error) {
 }
 
 func (q *Queue) Cancel(id string) error {
+	q.addMu.Lock()
+	defer q.addMu.Unlock()
 	q.mu.Lock()
 	if q.running == id && q.cancel != nil {
 		q.cancel()
@@ -676,7 +773,7 @@ func (q *Queue) Cancel(id string) error {
 		for i := range state.Jobs {
 			if state.Jobs[i].ID == id && (state.Jobs[i].Status == "pending" || state.Jobs[i].Status == "paused") {
 				now := time.Now().UTC()
-				state.Jobs[i].Status, state.Jobs[i].FinishedAt = "cancelled", &now
+				state.Jobs[i].Status, state.Jobs[i].FinishedAt, state.Jobs[i].LastUpdatedAt = "cancelled", &now, now
 				return nil
 			}
 		}
@@ -706,6 +803,9 @@ func (q *Queue) Retry(id string) error {
 			}
 			if job.Status == "handoff" || job.Status == "running" || job.Status == "pending" {
 				return errors.New("only finished or interrupted jobs can be retried")
+			}
+			if job.Status == "interrupted" && interruptedProcessActive(*job) {
+				return errors.New("previous transfer process may still be running; wait for it to stop before retrying")
 			}
 			for _, peer := range state.Jobs {
 				if job.WorkflowID != "" && peer.WorkflowID == job.WorkflowID && peer.Status == "running" {
@@ -773,6 +873,9 @@ func (q *Queue) Delete(id string) error {
 				if job.Status == "running" || job.Status == "handoff" {
 					return errors.New("running job cannot be deleted")
 				}
+				if job.Status == "interrupted" && interruptedProcessActive(job) {
+					return errors.New("previous transfer process may still be running; wait for it to stop before deleting")
+				}
 				if job.WorkflowID != "" {
 					return errors.New("workflow steps must be kept together; delete the workflow instead")
 				}
@@ -801,6 +904,9 @@ func (q *Queue) DeleteWorkflow(workflowID string) error {
 			}
 			if job.Status == "running" || job.Status == "handoff" {
 				return errors.New("running workflow must be cancelled first")
+			}
+			if job.Status == "interrupted" && interruptedProcessActive(job) {
+				return errors.New("previous transfer process may still be running; wait for it to stop before deleting")
 			}
 			removed++
 		}

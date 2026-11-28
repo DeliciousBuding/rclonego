@@ -151,6 +151,42 @@ func confinedPath(root, relative string) (string, error) {
 	return target, nil
 }
 
+func workflowMatchesRequest(existing []Job, request WorkflowRequest) bool {
+	if len(existing) == 0 {
+		return false
+	}
+	ordered := append([]Job(nil), existing...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].WorkflowStep < ordered[j].WorkflowStep })
+	last := ordered[len(ordered)-1]
+	root, err := filepath.Abs(strings.TrimSpace(request.Source))
+	if err != nil {
+		return false
+	}
+	if last.Source != root || last.Destination != strings.TrimSpace(request.Destination) {
+		return false
+	}
+	if last.VerificationMode != strings.TrimSpace(request.VerificationMode) {
+		return false
+	}
+	if len(request.Entries) > 0 {
+		if len(ordered)-1 != len(request.Entries) {
+			return false
+		}
+		for i, name := range request.Entries {
+			name = strings.TrimSpace(name)
+			step := ordered[i]
+			expectedDir := filepath.Join(root, name)
+			isFileMatch := step.Source == root && len(step.Files) == 1 && step.Files[0] == name
+			if step.Source != expectedDir && !isFileMatch {
+				return false
+			}
+		}
+	} else if len(last.Includes) > 0 {
+		return false
+	}
+	return true
+}
+
 func (q *Queue) AddWorkflow(request WorkflowRequest) ([]Job, error) {
 	q.addMu.Lock()
 	defer q.addMu.Unlock()
@@ -167,6 +203,17 @@ func (q *Queue) AddWorkflow(request WorkflowRequest) ([]Job, error) {
 	if err := validateWorkflowEntries(request.Entries); err != nil {
 		return nil, err
 	}
+	if persisted, err := q.store.RunState(request.IdempotencyKey); err != nil {
+		return nil, err
+	} else if len(persisted.Runs) > 0 {
+		if persisted.Runs[0].WorkflowID != request.DefinitionID {
+			return nil, fmt.Errorf("%w: idempotency key belongs to another workflow", ErrIdempotencyConflict)
+		}
+		if !workflowMatchesRequest(persisted.Jobs, request) {
+			return nil, fmt.Errorf("%w: workflow idempotency key already belongs to another source, scope or verification mode", ErrIdempotencyConflict)
+		}
+		return persisted.Jobs, nil
+	}
 	var existing []Job
 	for _, job := range q.store.Snapshot().Jobs {
 		if job.WorkflowID == request.IdempotencyKey {
@@ -175,10 +222,8 @@ func (q *Queue) AddWorkflow(request WorkflowRequest) ([]Job, error) {
 	}
 	if len(existing) > 0 {
 		sort.Slice(existing, func(i, j int) bool { return existing[i].WorkflowStep < existing[j].WorkflowStep })
-		last := existing[len(existing)-1]
-		root, _ := filepath.Abs(request.Source)
-		if last.Source != root || last.Destination != request.Destination {
-			return nil, errors.New("workflow idempotency key already belongs to another source or destination")
+		if !workflowMatchesRequest(existing, request) {
+			return nil, fmt.Errorf("%w: workflow idempotency key already belongs to another source, scope or verification mode", ErrIdempotencyConflict)
 		}
 		return existing, nil
 	}

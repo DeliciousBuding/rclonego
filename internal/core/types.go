@@ -60,6 +60,7 @@ type MountConfig struct {
 type MountView struct {
 	MountConfig
 	External       bool   `json:"external"`
+	Owned          bool   `json:"owned,omitempty"`
 	Running        bool   `json:"running"`
 	DriveAvailable bool   `json:"drive_available"`
 	PID            int    `json:"pid,omitempty"`

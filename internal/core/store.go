@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -273,12 +274,17 @@ func (s *Store) JobByKey(key string) (Job, error) {
 	return job, err
 }
 
+var errNoopUpdate = errors.New("no state change")
+
 func (s *Store) Update(fn func(*State) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	before := cloneState(s.data)
 	if err := fn(&s.data); err != nil {
 		s.data = before
+		if errors.Is(err, errNoopUpdate) {
+			return nil
+		}
 		return err
 	}
 	if s.data.Version != stateVersion {

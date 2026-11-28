@@ -7,6 +7,10 @@ import (
 )
 
 func (a *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) {
+	if delegatedGrant(r) != nil {
+		writeErrorCode(w, http.StatusForbidden, "scope_denied", "file content preview requires the owner token", false, "use the owner token to read file contents")
+		return
+	}
 	result, err := a.app.PreviewFile(r.Context(), r.URL.Query().Get("path"))
 	if err != nil {
 		writeFailure(w, http.StatusBadRequest, err)

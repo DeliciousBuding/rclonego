@@ -335,6 +335,13 @@ func (a *App) BeginHandoff(ctx context.Context, request HandoffRequest) (result 
 	if request.Endpoint != "" && !old.QueuePaused {
 		return LegacyHandoff{}, errors.New("legacy queue must remain paused during handoff")
 	}
+	if request.Endpoint == "" && !old.QueuePaused {
+		for _, job := range old.Jobs {
+			if job.Status == "pending" || job.Status == "running" {
+				return LegacyHandoff{}, errors.New("pause the previous client's queue before offline import so it cannot dispatch imported tasks again")
+			}
+		}
+	}
 	handoff := LegacyHandoff{StatePath: request.StatePath, Endpoint: request.Endpoint, PreviewKey: preview.PreviewKey,
 		DefinitionKey: legacyPreviewKey(old, nil), SourceStatuses: map[string]string{}, Status: "complete", UpdatedAt: time.Now().UTC()}
 	for _, job := range old.Jobs {

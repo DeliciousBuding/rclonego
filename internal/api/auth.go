@@ -36,11 +36,11 @@ func (a *Server) authenticate(next http.Handler) http.Handler {
 					writeError(w, http.StatusUnauthorized, "local API token required")
 					return
 				}
-				if grant.Scope == "read" && r.Method != http.MethodGet {
-					writeErrorCode(w, 403, "scope_denied", "delegated token is read-only", false, "use the owner token or an explicit task grant")
+				if grant.Scope == "read" && !readEndpointAllowed(r.Method, r.URL.EscapedPath()) {
+					writeErrorCode(w, 403, "scope_denied", "endpoint is outside this token's read-only observation grant", false, "use the owner token for file content preview or mutations")
 					return
 				}
-				if grant.Scope == "tasks" && !taskEndpointAllowed(r.Method, r.URL.Path) {
+				if grant.Scope == "tasks" && !taskEndpointAllowed(r.Method, r.URL.EscapedPath()) {
 					writeErrorCode(w, 403, "scope_denied", "endpoint is outside this token's task grant", false, "use the owner token for configuration, workflows and global state")
 					return
 				}

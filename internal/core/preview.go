@@ -57,6 +57,7 @@ func jobFingerprint(job Job) string {
 func (a *App) PreviewJob(ctx context.Context, request JobCreateRequest) (Preview, error) {
 	// Preview cannot mutate either side. Explicit delete permission is needed
 	// only to construct sync's arguments; the process always has --dry-run.
+	request.Operation = strings.TrimSpace(request.Operation)
 	request.AllowDelete = request.Operation == "sync" || request.AllowDelete
 	job, err := a.queue.buildJob(request)
 	if err != nil {
@@ -138,17 +139,13 @@ func (a *App) PreviewJob(ctx context.Context, request JobCreateRequest) (Preview
 	return result, nil
 }
 
-func (a *App) confirmPreview(request JobCreateRequest) error {
-	if request.Operation != "sync" || request.DryRun {
+func (a *App) confirmPreviewJob(job Job, previewID string) error {
+	if job.Operation != "sync" || job.DryRun {
 		return nil
-	}
-	job, err := a.queue.buildJob(request)
-	if err != nil {
-		return err
 	}
 	a.previewMu.Lock()
 	defer a.previewMu.Unlock()
-	preview, exists := a.previews[request.PreviewID]
+	preview, exists := a.previews[previewID]
 	if !exists || time.Now().After(preview.ExpiresAt) || preview.Fingerprint != jobFingerprint(job) {
 		return errors.New("sync requires an unexpired matching dry-run preview_id and explicit allow_delete")
 	}

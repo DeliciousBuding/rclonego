@@ -117,17 +117,18 @@ func (d *DB) Forget(table, id string) { delete(d.cached[table], id) }
 
 func (d *DB) Load() (map[string][]json.RawMessage, error) {
 	result := map[string][]json.RawMessage{}
+	const retainedRunsSQL = "SELECT id FROM runs WHERE id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT 200) OR id IN (SELECT run_id FROM steps WHERE run_id != '' AND status IN ('handoff','pending','running','paused','interrupted'))"
+	const retainedStepsSQL = "SELECT id FROM steps WHERE status IN ('handoff','pending','running','paused','interrupted') OR run_id IN (" + retainedRunsSQL + ") OR id IN (SELECT id FROM steps WHERE run_id='' ORDER BY rowid DESC LIMIT 500)"
 	for _, table := range []string{"settings", "workflows", "runs", "steps", "attempts"} {
 		query := "SELECT id,payload FROM " + table
 		d.cached[table] = map[string][]byte{}
 		switch table {
 		case "runs":
-			query += " WHERE id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT 200) OR id IN (SELECT run_id FROM steps WHERE status IN ('handoff','pending','running','paused','interrupted'))"
+			query += " WHERE id IN (" + retainedRunsSQL + ")"
 		case "steps":
-			query += " WHERE status IN ('handoff','pending','running','paused','interrupted') OR run_id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT 200) OR id IN (SELECT id FROM steps WHERE run_id='' ORDER BY rowid DESC LIMIT 500)"
-			query += " ORDER BY position,id"
+			query += " WHERE id IN (" + retainedStepsSQL + ") ORDER BY position,id"
 		case "attempts":
-			query += " WHERE step_id IN (SELECT id FROM steps WHERE status IN ('handoff','pending','running','paused','interrupted') OR run_id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT 200) OR id IN (SELECT id FROM steps WHERE run_id='' ORDER BY rowid DESC LIMIT 500))"
+			query += " WHERE step_id IN (" + retainedStepsSQL + ")"
 		}
 		rows, err := d.db.Query(context.Background(), query)
 		if err != nil {

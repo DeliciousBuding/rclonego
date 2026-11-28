@@ -115,11 +115,16 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
+	controller := http.NewResponseController(w)
+	extendWriteDeadline := func() {
+		_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	}
 	send := func(kind string, id int64, value any) bool {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return false
 		}
+		extendWriteDeadline()
 		if _, err = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", id, kind, raw); err != nil {
 			return false
 		}
@@ -143,19 +148,22 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 			_ = send("error", after, map[string]any{"code": "authentication_required", "message": "delegated token expired or was revoked", "retryable": false})
 			return
 		}
+		sent := len(page.Events)
 		for _, event := range page.Events {
 			if !send("event", event.Seq, event) {
 				return
 			}
 			after = event.Seq
 		}
-		if len(page.Events) == limit {
+		page.Events = nil
+		if sent == limit {
 			page, err = a.eventPage(after, limit)
 		} else {
 			select {
 			case <-r.Context().Done():
 				return
 			case <-heartbeat.C:
+				extendWriteDeadline()
 				if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
 					return
 				}

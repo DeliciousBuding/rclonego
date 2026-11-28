@@ -122,11 +122,17 @@ func (a *App) ActOnRun(id, action string) error {
 	case "cancel":
 		a.queue.addMu.Lock()
 		defer a.queue.addMu.Unlock()
+		var runningID string
 		err := a.store.Update(func(state *State) error {
 			now := time.Now().UTC()
 			for i := range state.Jobs {
 				job := &state.Jobs[i]
-				if job.WorkflowID == id && (job.Status == "pending" || job.Status == "paused") {
+				if job.WorkflowID != id {
+					continue
+				}
+				if job.Status == "running" {
+					runningID = job.ID
+				} else if job.Status == "pending" || job.Status == "paused" {
 					job.Status, job.FinishedAt, job.LastUpdatedAt = "cancelled", &now, now
 				}
 			}
@@ -135,28 +141,44 @@ func (a *App) ActOnRun(id, action string) error {
 		if err != nil {
 			return err
 		}
-		for _, job := range report.Steps {
-			if job.Status == "running" {
-				return a.Cancel(job.ID)
+		if runningID != "" {
+			a.queue.mu.Lock()
+			if a.queue.running == runningID && a.queue.cancel != nil {
+				a.queue.cancel()
 			}
+			a.queue.mu.Unlock()
 		}
 		return nil
 	case "retry", "resume":
-		if report.Status == "running" || report.Status == "pending" {
-			return errors.New("run is already active")
-		}
 		a.queue.addMu.Lock()
 		defer a.queue.addMu.Unlock()
 		err := a.store.Update(func(state *State) error {
+			hasRecoverable := false
+			hasPending := false
 			for _, job := range state.Jobs {
-				if job.WorkflowID == id && job.Status == "running" {
+				if job.WorkflowID != id {
+					continue
+				}
+				if job.Status == "running" || job.Status == "handoff" {
 					return errors.New("run is already active")
 				}
+				if job.Status == "interrupted" && interruptedProcessActive(job) {
+					return errors.New("previous transfer process may still be running; wait for it to stop before retrying")
+				}
+				switch job.Status {
+				case "pending":
+					hasPending = true
+				case "failed", "paused", "cancelled", "interrupted":
+					hasRecoverable = true
+				}
+			}
+			if !hasRecoverable && hasPending {
+				return errors.New("run is already active")
 			}
 			changed := false
 			for i := range state.Jobs {
 				job := &state.Jobs[i]
-				if job.WorkflowID != id || job.Status == "completed" {
+				if job.WorkflowID != id || job.Status == "completed" || job.Status == "pending" {
 					continue
 				}
 				changed = true
@@ -164,6 +186,7 @@ func (a *App) ActOnRun(id, action string) error {
 				job.StartedAt, job.FinishedAt, job.ExitCode = nil, nil, nil
 				job.Bytes, job.TotalBytes, job.FilesDone, job.FilesTotal, job.ChecksDone, job.ChecksTotal = 0, 0, 0, 0, 0, 0
 				job.PID, job.RCPort = 0, 0
+				job.ProcessIdentity = ""
 				job.ActiveFiles, job.CheckingFiles = nil, nil
 				job.LastUpdatedAt = time.Now().UTC()
 			}
@@ -197,13 +220,13 @@ func (a *App) StartWorkflow(id, key string) (Run, error) {
 			return Run{}, err
 		} else if len(state.Runs) > 0 {
 			if state.Runs[0].WorkflowID != definition.ID {
-				return Run{}, errors.New("idempotency key belongs to another workflow")
+				return Run{}, fmt.Errorf("%w: idempotency key belongs to another workflow", ErrIdempotencyConflict)
 			}
 			return state.Runs[0], nil
 		}
 		for _, run := range a.Snapshot().Runs {
 			if run.ID == key && run.WorkflowID != definition.ID {
-				return Run{}, errors.New("idempotency key belongs to another workflow")
+				return Run{}, fmt.Errorf("%w: idempotency key belongs to another workflow", ErrIdempotencyConflict)
 			}
 		}
 		_, err := a.AddWorkflow(WorkflowRequest{

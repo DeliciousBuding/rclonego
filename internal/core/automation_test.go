@@ -123,7 +123,7 @@ func TestAutomationReservationSurvivesRestartWithoutDuplicateDispatch(t *testing
 	}
 	key := "auto-" + definition.ID + "-reserved"
 	job, err := app.AddJob(JobCreateRequest{Name: definition.Name, Operation: "copy",
-		Source: definition.Source, Destination: definition.Destination, IdempotencyKey: key})
+		Source: definition.Source, Destination: definition.Destination, IdempotencyKey: key, CreateDirs: true})
 	if err != nil {
 		t.Fatal(err)
 	}

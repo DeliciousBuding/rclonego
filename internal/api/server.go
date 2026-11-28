@@ -9,7 +9,6 @@ import (
 	"github.com/DeliciousBuding/rclonego/internal/version"
 	"io"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -447,6 +446,12 @@ func (a *Server) handleAddJob(w http.ResponseWriter, r *http.Request) {
 		}
 		request.IdempotencyKey = key
 	}
+	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" && request.IdempotencyKey != "" {
+		if existing, err := a.app.JobByKey(request.IdempotencyKey); err == nil && existing.ID != "" && !grant.allowsJob(existing) {
+			writeErrorCode(w, 403, "scope_denied", "idempotency key belongs to a job outside this token's grant", false, "use a new idempotency key for this task")
+			return
+		}
+	}
 	job, err := a.app.AddJob(request)
 	if err != nil {
 		a.writeAppFailure(w, http.StatusBadRequest, err)
@@ -545,7 +550,7 @@ func (a *Server) handleQueueRecover(w http.ResponseWriter, _ *http.Request) {
 
 func (a *Server) handleJobLog(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
-	if !regexp.MustCompile(`^[a-f0-9]{16}$`).MatchString(id) {
+	if id == "" || len(id) > 128 || strings.ContainsAny(id, "\x00\r\n/\\") {
 		writeError(w, http.StatusBadRequest, "invalid job id")
 		return
 	}
