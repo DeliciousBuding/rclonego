@@ -763,5 +763,12 @@
   "fileOperationFailedHint": "View the details, check the selected location and retry.",
   "checkFileAccount": "Check account",
   "fileErrorDetails": "Error details",
-  "editFilePath": "Edit path"
+  "editFilePath": "Edit path",
+  "parentFolders": "Parent folders",
+  "serviceNeedsAttention": "Service needs attention",
+  "cacheOutOfSpace": "Cache is out of space",
+  "cacheErroredFiles": "%d files need attention",
+  "overviewSetupEngineHint": "Open Settings to install the recommended version or select an existing rclone engine.",
+  "overviewAddAccountHint": "Add a cloud account or create a local transfer task.",
+  "workflowJsonFilter": "Workflow JSON"
 }

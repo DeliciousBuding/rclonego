@@ -89,7 +89,10 @@ func updateRestartBlocked(app *core.App) bool {
 	if !updateSettings.ready || updater.AvailableVersion() == "" {
 		return false
 	}
-	return !app.Health().Ready || updateBusyReason(app.Snapshot(), app.RuntimeSnapshot().Mounts) != ""
+	if !app.Health().Ready || app.HasActiveOwnedMount() {
+		return true
+	}
+	return updateBusyReason(app.Snapshot(), app.RuntimeSnapshot().Mounts) != ""
 }
 
 func updateBusyReason(state core.State, mounts []core.MountView) string {
@@ -99,8 +102,7 @@ func updateBusyReason(state core.State, mounts []core.MountView) string {
 		}
 	}
 	for _, mount := range mounts {
-		if mount.Running && state.OwnedMounts[mount.ID] > 0 &&
-			(mount.PID == 0 || state.OwnedMounts[mount.ID] == mount.PID) {
+		if mount.Running && mount.Owned {
 			return "映射仍在使用，卸载后可重启应用完成更新"
 		}
 	}
@@ -147,30 +149,33 @@ func (s *nativeUI) updatesPreferences(c *ui.Context) {
 	if updateSettings.channel == "preview" {
 		choice = "预览版"
 	}
-	translatedSelect(c.Key("update-channel"), &choice, []string{"稳定版", "预览版"}).
-		Label(text(c, "更新通道")).Width(180).OnChange(func() {
-		channel := "stable"
-		if choice == "预览版" {
-			channel = "preview"
-		}
-		if err := saveUpdateChannel(updateSettings.file, channel); err != nil {
-			s.setError(err)
-			return
-		}
-		updateSettings.channel = channel
-		mygo.Updater.SetPrereleases(channel == "preview")
-	})
-	ui.Text(c, text(c, "切回稳定版会等待更新的稳定版本，不会降级当前应用。")).
-		FontSize(11).TextColor(t.TextMuted)
+	settingsPreferenceRow(c.Key("update-channel-row"), text(c, "更新通道"),
+		text(c, "切回稳定版会等待更新的稳定版本，不会降级当前应用。"), func() {
+			if translatedSelect(c.Key("update-channel"), &choice, []string{"稳定版", "预览版"}).
+				FillWidth().Label(text(c, "更新通道")).Changed() {
+				channel := "stable"
+				if choice == "预览版" {
+					channel = "preview"
+				}
+				if err := saveUpdateChannel(updateSettings.file, channel); err != nil {
+					s.setError(err)
+					return
+				}
+				updateSettings.channel = channel
+				mygo.Updater.SetPrereleases(channel == "preview")
+			}
+		})
 	automatic := updater.AutomaticChecks()
-	ui.Checkbox(c.Key("automatic-update-checks"), &automatic, text(c, "自动检查更新")).
-		Disabled(!updateSettings.enabled).OnChange(func() {
-		updater.SetAutomaticChecks(automatic)
-	})
+	lastChecked := ""
 	if checked := updater.LastCheck(); !checked.IsZero() {
-		ui.Text(c, text(c, "最近检查 · ")+dateTime(c, checked)).
-			FontSize(11).TextColor(t.TextMuted)
+		lastChecked = text(c, "最近检查 · ") + dateTime(c, checked)
 	}
+	settingsPreferenceRow(c.Key("automatic-update-row"), text(c, "自动检查更新"), lastChecked, func() {
+		if ui.Checkbox(c.Key("automatic-update-checks"), &automatic, text(c, "自动检查更新")).
+			Disabled(!updateSettings.enabled).Changed() {
+			updater.SetAutomaticChecks(automatic)
+		}
+	})
 	for _, job := range s.jobs {
 		if job.Status == "running" {
 			ui.Text(c, text(c, "更新重启会等待当前任务结束")).FontSize(11).TextColor(t.TextMuted)

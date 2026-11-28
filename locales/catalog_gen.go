@@ -7430,3 +7430,73 @@ func EditFilePath() string { return In(i18n.Locale()).EditFilePath() }
 func (msgs Messages) EditFilePath() string {
 	return Catalog.Format(msgs.locale, "editFilePath", nil)
 }
+
+// ParentFolders says "Parent folders"
+// in the language the app shows.
+func ParentFolders() string { return In(i18n.Locale()).ParentFolders() }
+
+// ParentFolders says "Parent folders"
+// in the language of msgs.
+func (msgs Messages) ParentFolders() string {
+	return Catalog.Format(msgs.locale, "parentFolders", nil)
+}
+
+// ServiceNeedsAttention says "Service needs attention"
+// in the language the app shows.
+func ServiceNeedsAttention() string { return In(i18n.Locale()).ServiceNeedsAttention() }
+
+// ServiceNeedsAttention says "Service needs attention"
+// in the language of msgs.
+func (msgs Messages) ServiceNeedsAttention() string {
+	return Catalog.Format(msgs.locale, "serviceNeedsAttention", nil)
+}
+
+// CacheOutOfSpace says "Cache is out of space"
+// in the language the app shows.
+func CacheOutOfSpace() string { return In(i18n.Locale()).CacheOutOfSpace() }
+
+// CacheOutOfSpace says "Cache is out of space"
+// in the language of msgs.
+func (msgs Messages) CacheOutOfSpace() string {
+	return Catalog.Format(msgs.locale, "cacheOutOfSpace", nil)
+}
+
+// CacheErroredFiles says "%d files need attention"
+// in the language the app shows.
+func CacheErroredFiles() string { return In(i18n.Locale()).CacheErroredFiles() }
+
+// CacheErroredFiles says "%d files need attention"
+// in the language of msgs.
+func (msgs Messages) CacheErroredFiles() string {
+	return Catalog.Format(msgs.locale, "cacheErroredFiles", nil)
+}
+
+// OverviewSetupEngineHint says "Open Settings to install the recommended version or select an existing rclone engine."
+// in the language the app shows.
+func OverviewSetupEngineHint() string { return In(i18n.Locale()).OverviewSetupEngineHint() }
+
+// OverviewSetupEngineHint says "Open Settings to install the recommended version or select an existing rclone engine."
+// in the language of msgs.
+func (msgs Messages) OverviewSetupEngineHint() string {
+	return Catalog.Format(msgs.locale, "overviewSetupEngineHint", nil)
+}
+
+// OverviewAddAccountHint says "Add a cloud account or create a local transfer task."
+// in the language the app shows.
+func OverviewAddAccountHint() string { return In(i18n.Locale()).OverviewAddAccountHint() }
+
+// OverviewAddAccountHint says "Add a cloud account or create a local transfer task."
+// in the language of msgs.
+func (msgs Messages) OverviewAddAccountHint() string {
+	return Catalog.Format(msgs.locale, "overviewAddAccountHint", nil)
+}
+
+// WorkflowJsonFilter says "Workflow JSON"
+// in the language the app shows.
+func WorkflowJsonFilter() string { return In(i18n.Locale()).WorkflowJsonFilter() }
+
+// WorkflowJsonFilter says "Workflow JSON"
+// in the language of msgs.
+func (msgs Messages) WorkflowJsonFilter() string {
+	return Catalog.Format(msgs.locale, "workflowJsonFilter", nil)
+}

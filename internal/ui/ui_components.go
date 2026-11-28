@@ -118,8 +118,8 @@ var (
 	iconFile      = lineIcon(`<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6m-12 5h8m-8 3h5"/>`)
 	iconCheck     = lineIcon(`<path d="m5 12 4 4L19 6"/>`)
 	iconArrow     = lineIcon(`<path d="M4 12h16m-5-5 5 5-5 5"/>`)
-	iconSettings  = lineIcon(`<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="9" cy="18" r="2" fill="currentColor"/>`)
-	iconMore      = lineIcon(`<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>`)
+	iconSettings  = lineIcon(`<path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h3M11 18h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>`)
+	iconMore      = lineIcon(`<circle cx="5" cy="12" r="1.45" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.45" fill="currentColor" stroke="none"/>`)
 	iconRename    = lineIcon(`<path d="m15 4 5 5M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15Z"/>`)
 	iconWorkflow  = lineIcon(`<rect x="3" y="3" width="7" height="6" rx="2"/><rect x="14" y="15" width="7" height="6" rx="2"/><path d="M6.5 9v6a3 3 0 0 0 3 3H14"/>`)
 	iconFolder    = lineIcon(`<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>`)
@@ -220,11 +220,14 @@ func pageHeading(c *ui.Context, title, description string, actions func()) {
 	})
 }
 
-func emptyState(c *ui.Context, icon *ui.SVG, title, detail string) {
+func emptyState(c *ui.Context, icon *ui.SVG, title, detail string, actions ...func()) {
 	ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icon).FontSize(28).TextColor(c.Theme().TextMuted.Alpha(0.65))
 		ui.Text(c, text(c, title)).FontSize(13).FontWeight(500)
 		ui.Text(c, text(c, detail)).FontSize(12).TextColor(c.Theme().TextMuted)
+		if len(actions) > 0 && actions[0] != nil {
+			ui.Row(c).Padding(6, 0, 0, 0).Gap(8).Children(actions[0])
+		}
 	})
 }
 

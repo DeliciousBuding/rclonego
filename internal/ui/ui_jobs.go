@@ -52,7 +52,9 @@ func (s *nativeUI) queuePage(c *ui.Context) {
 					}
 					contentScroll(c).Grow(1).Gap(16).Children(func() {
 						if len(s.jobs) == 0 && len(s.external) == 0 {
-							emptyState(c, iconQueue, "队列里还没有任务", "新建任务，复制或校验本机与云端文件")
+							emptyState(c, iconQueue, "队列里还没有任务", "新建任务，复制或校验本机与云端文件", func() {
+								actionButton(c.Key("empty-new-job"), iconPlus, "新建任务…", true).Disabled(s.busy).OnClick(func() { s.beginJobForm(nil) })
+							})
 						}
 						for _, external := range s.external {
 							if !external.Available {
@@ -61,16 +63,18 @@ func (s *nativeUI) queuePage(c *ui.Context) {
 							disclosure(c.Key("external-"+external.ID), iconQueue, external.Name, fmt.Sprintf("%.2f MiB/s", external.Stats.Speed/1048576), s.openState("external-"+external.ID, true), func() {
 								ui.Text(c, text(c, "外部观察 · 操作与最终结果由原客户端负责")).FontSize(11).TextColor(t.TextMuted)
 								ui.Text(c, text(c, "当前阶段 · ")+formatBytes(external.Stats.Bytes)+" / "+formatBytes(external.Stats.TotalBytes)).
-									FontSize(12).TextColor(t.TextMuted)
+									FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
 								ui.Text(c, text(c, "当前活动文件；其他文件由 rclone 继续扫描和调度。")).FontSize(11).TextColor(t.TextMuted)
 								s.transferFolders(c, external.ID, external.Tree)
 							})
 						}
 						s.activeJobCard(c)
 						s.queuedJobs(c)
-						if len(historyJobs(s.jobs)) > 0 {
-							ui.Collapsible(c.Key("job-history"), fmt.Sprintf(text(c, "历史记录 · %d"), len(historyJobs(s.jobs))), &s.historyOpen, func() {
-								s.jobsTable(c).Height(240)
+						history := historyJobPointers(s.jobs)
+						if len(history) > 0 {
+							ui.Collapsible(c.Key("job-history"), fmt.Sprintf(text(c, "历史记录 · %d"), len(history)), &s.historyOpen, func() {
+								tableHeight := float32(min(max(len(history)*44+36, 140), 380))
+								s.taskTable(c, history, false).Height(tableHeight)
 							})
 						}
 					})
@@ -138,7 +142,7 @@ func (s *nativeUI) activeJobCard(c *ui.Context) {
 					})
 				iconButton(c.Key("active-details"), iconArrow, "查看活动任务详情").OnClick(func() { s.loadLog(active.ID) })
 				iconButton(c.Key("active-more"), iconMore, "更多活动任务操作").Disabled(s.busy).Menu(func(m *ui.Menu) {
-					if m.Item(text(c, "取消")).Chosen() {
+					if m.Item(text(c, "取消")).Danger().Chosen() {
 						id := active.ID
 						s.run(text(c, "停止任务"), func() error { return s.app.Cancel(id) })
 					}
@@ -174,7 +178,7 @@ func (s *nativeUI) activeJobCard(c *ui.Context) {
 			ui.Row(c).Gap(20).Wrap().Children(func() {
 				ui.Column(c).Basis(0).Grow(1).MinWidth(100).Children(func() { s.metric(c, "已传", formatBytes(active.Bytes)) })
 				ui.Column(c).Basis(0).Grow(1).MinWidth(100).Children(func() { s.metric(c, "速度", fmt.Sprintf("%.2f MiB/s", active.Speed/1024/1024)) })
-				eta := "正在计算"
+				eta := text(c, "正在计算")
 				if active.Speed > 0 && active.TotalBytes > active.Bytes {
 					eta = durationText(c, float64(active.TotalBytes-active.Bytes)/active.Speed)
 				}
@@ -204,33 +208,34 @@ func (s *nativeUI) activeJobCard(c *ui.Context) {
 	})
 }
 
-func (s *nativeUI) jobsTable(c *ui.Context) ui.Element {
-	rows := make([]*core.Job, 0, len(s.jobs))
-	for i := range s.jobs {
-		if status := s.jobs[i].Status; status != "pending" && status != "running" && status != "handoff" {
-			rows = append(rows, &s.jobs[i])
+func historyJobPointers(jobs []core.Job) []*core.Job {
+	rows := make([]*core.Job, 0, len(jobs))
+	for i := range jobs {
+		if status := jobs[i].Status; status != "pending" && status != "running" && status != "handoff" {
+			rows = append(rows, &jobs[i])
 		}
 	}
-	return s.taskTable(c, rows, false)
+	return rows
 }
 
 func (s *nativeUI) taskTable(c *ui.Context, jobs []*core.Job, fileOperation bool) ui.Element {
 	columns := []ui.TableColumn{
 		{ID: "task", Title: text(c, "任务"), MinWidth: 140},
-		{ID: "status", Title: text(c, "状态"), Width: 82},
-		{ID: "progress", Title: text(c, "进度"), Width: 96},
-		{ID: "action", Title: text(c, "操作"), Width: 60},
+		{ID: "status", Title: text(c, "状态"), Width: 102},
+		{ID: "progress", Title: text(c, "进度"), Width: 84, Align: ui.End},
+		{ID: "action", Title: text(c, "操作"), Width: 56},
 	}
 	if fileOperation {
 		columns = []ui.TableColumn{
 			{ID: "task", Title: text(c, "任务"), Width: 160},
 			{ID: "destination", Title: text(c, "目标目录"), MinWidth: 100},
-			{ID: "status", Title: text(c, "状态"), Width: 82},
-			{ID: "progress", Title: text(c, "进度"), Width: 88},
+			{ID: "status", Title: text(c, "状态"), Width: 96},
+			{ID: "progress", Title: text(c, "进度"), Width: 76, Align: ui.End},
 			{ID: "action", Width: 48},
 		}
 	}
 	s.jobTable.Selected = &s.jobSelected
+	s.jobTable.RoundRows = true
 	s.jobTable.Key = func(row int) any { return jobs[row].ID }
 	s.jobTable.Label = func(row int) string { return jobs[row].Name }
 	table := ui.Table(c.Key("jobs-table"), &s.jobTable, columns, len(jobs), func(row, column int) {
@@ -252,17 +257,18 @@ func (s *nativeUI) taskTable(c *ui.Context, jobs []*core.Job, fileOperation bool
 				return
 			}
 			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, job.Name).FontSize(13).FontWeight(500).SingleLine()
+				ui.Text(c, job.Name).FontSize(13).FontWeight(500).SingleLine().Tooltip(job.Name)
 				ui.Text(c, text(c, operationLabel(job.Operation))).FontSize(11).TextColor(c.Theme().TextMuted)
 			})
 		case 1:
-			ui.Text(c, text(c, statusLabel(job.Status))).FontSize(12).TextColor(statusColor(c, job.Status)).SingleLine()
+			label := text(c, statusLabel(job.Status))
+			ui.Text(c, label).FontSize(12).TextColor(statusColor(c, job.Status)).SingleLine().Tooltip(label)
 		case 2:
 			value := jobProgress(*job)
 			if value >= 0 {
-				ui.Text(c, fmt.Sprintf("%.0f%%", value*100)).FontSize(12)
+				numericText(c, fmt.Sprintf("%.0f%%", value*100)).FontSize(12).TextAlign(ui.End)
 			} else {
-				ui.Text(c, "—").TextColor(c.Theme().TextMuted)
+				ui.Text(c, "—").TextColor(c.Theme().TextMuted).TextAlign(ui.End)
 			}
 		case 3:
 			button := iconButton(c.Key("log-"+job.ID), iconArrow, "查看任务详情").OnClick(func() { s.loadLog(job.ID) })
@@ -290,13 +296,18 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 		s.logJobID = ""
 		return
 	}
-	panel := ui.Column(c).Width(280).Shrink(0).MinWidth(0).MinHeight(0).Padding(0, 0, 0, 18).
+	panel := ui.Column(c).Width(320).Shrink(0).MinWidth(0).MinHeight(0).Padding(0, 0, 0, 18).
 		BorderWidth(0, 0, 0, 0.5).BorderColor(t.Border).Gap(14)
+	narrow := false
 	if width, _ := c.Size(); width < 1040 {
+		narrow = true
 		panel.WidthPercent(100).Grow(1).Shrink(1).Padding(0).BorderWidth(0)
 	}
 	panel.Children(func() {
-		ui.Row(c).Children(func() {
+		ui.Row(c).Gap(6).Children(func() {
+			if narrow {
+				iconButton(c.Key("back-from-log"), lineIconBack, "返回").OnClick(func() { s.logJobID, s.logText = "", "" })
+			}
 			sectionHeading(c, "任务详情")
 			ui.Spacer(c)
 			iconButton(c.Key("close-log"), iconClose, "关闭任务详情").OnClick(func() { s.logJobID, s.logText = "", "" })
@@ -362,7 +373,13 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 				}
 			})
 			if selected.Status == "pending" {
-				ui.Button(c.Key("edit-job-parameters"), text(c, "调整参数…")).OnClick(func() { s.beginJobForm(selected) })
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					ui.Button(c.Key("edit-job-parameters"), text(c, "调整参数…")).Height(28).OnClick(func() { s.beginJobForm(selected) })
+					ui.Button(c.Key("cancel-pending-"+selected.ID), text(c, "取消")).Height(28).Disabled(s.busy).OnClick(func() {
+						id := selected.ID
+						s.run(text(c, "停止任务"), func() error { return s.app.Cancel(id) })
+					})
+				})
 			}
 			if selected.Error != "" {
 				ui.Text(c, selected.Error).FontSize(12).TextColor(t.Danger).MaxLines(3).Tooltip(selected.Error).Selectable()
@@ -378,8 +395,17 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 				})
 			}
 			ui.Divider(c)
-			sectionHeading(c, "日志")
-			ui.Scroll(c).Height(180).Shrink(0).Padding(8).Radius(6).Background(t.Text.Alpha(0.03)).
+			ui.Row(c).Children(func() {
+				sectionHeading(c, "日志")
+				ui.Spacer(c)
+				if s.logText != "" {
+					iconButton(c.Key("copy-job-log"), browserCopyIcon, "复制路径").Tooltip(text(c, "日志")).OnClick(func() {
+						c.WriteClipboard(s.logText)
+						s.showToast(text(c, "日志") + locales.CompletedSuffix())
+					})
+				}
+			})
+			ui.Scroll(c).Height(180).Shrink(0).Padding(8).Radius(radiusSM).Background(t.Surface).Border(1, paletteFor(t).borderSubtle).
 				Children(func() { ui.Text(c, s.logText).FontSize(11).TextColor(t.TextMuted).Selectable() })
 		})
 	})
@@ -388,10 +414,8 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 func (s *nativeUI) editOverlays(c *ui.Context) {
 	dialog := func(key string, open *bool, title string, width float32, content, footer func()) {
 		ui.DialogBase(c.Key(key), open, func(backdrop, panel ui.Element) {
-			backdrop.Background(ui.RGBA(25, 30, 40, 0.16))
-			panel.Width(width).MaxWidthPercent(90).MaxHeightPercent(88).Padding(22).Gap(16).
-				Radius(16).Background(c.Theme().Background).
-				Shadow(0, 12, 36, 0, ui.RGBA(0, 0, 0, 0.12))
+			styleDialogSurface(c, backdrop, panel, width)
+			panel.Padding(22).Gap(16)
 			ui.Row(c).Shrink(0).Children(func() {
 				ui.Text(c, text(c, title)).FontSize(17).FontWeight(600)
 				ui.Spacer(c)
@@ -400,6 +424,9 @@ func (s *nativeUI) editOverlays(c *ui.Context) {
 						id := s.account.ID
 						s.runAfter(text(c, "关闭配置"), func() error { return s.app.CancelAccount(id) }, func() { s.account = core.AccountView{}; s.showRemoteForm = false })
 						return
+					}
+					if key == "job-editor" {
+						s.cancelPreview()
 					}
 					*open = false
 				})
@@ -418,10 +445,10 @@ func (s *nativeUI) editOverlays(c *ui.Context) {
 	if s.editingJobID != "" {
 		title = "调整任务参数"
 	}
-	if s.saveDefinition {
-		title = "新建工作流"
-	}
 	dialog("job-editor", &s.showJobForm, title, 520, func() { s.jobForm(c) }, func() { s.jobFooter(c) })
+	if !s.showJobForm && s.previewCancel != nil {
+		s.cancelPreview()
+	}
 	dialog("mount-editor", &s.editingMount, "映射配置", 500, func() { s.mountEditor(c) }, func() { s.mountFooter(c) })
 	dialog("remote-editor", &s.showRemoteForm, "添加云端账户", 460, func() { s.remoteEditor(c) }, nil)
 	dialog("legacy-handoff", &s.handoffUI.open, "旧客户端接管", 580, func() { s.handoffForm(c) }, func() { s.handoffFooter(c) })
@@ -455,8 +482,14 @@ func (s *nativeUI) jobForm(c *ui.Context) {
 			showIssue("name")
 		})
 		ui.Field(c, text(c, "操作"), func() {
-			if translatedSelect(c.Key("job-operation"), &s.jobOperationChoice, []string{"复制", "同步", "校验"}).Disabled(editing || s.saveDefinition).Changed() {
+			if translatedSelect(c.Key("job-operation"), &s.jobOperationChoice, []string{"复制", "同步", "校验"}).Disabled(editing).Changed() {
 				s.jobOperation = map[string]string{"复制": "copy", "同步": "sync", "校验": "check"}[s.jobOperationChoice]
+				if s.jobOperation != "copy" {
+					s.jobWorkflow = false
+					s.jobProof = ""
+				}
+				s.cancelPreview()
+				s.jobPreview = core.Preview{}
 			}
 		})
 		ui.Field(c, text(c, "源目录"), func() {
@@ -469,16 +502,10 @@ func (s *nativeUI) jobForm(c *ui.Context) {
 		})
 	})
 	if !editing && s.jobOperation == "copy" {
-		if s.saveDefinition {
-			ui.Text(c, text(c, "保存可重复执行的目录工作流，不会立即启动传输")).FontSize(12).TextColor(c.Theme().TextMuted)
-		} else {
-			ui.Checkbox(c.Key("job-workflow"), &s.jobWorkflow, text(c, "按子目录分步复制，完成后校验"))
-		}
+		ui.Checkbox(c.Key("job-workflow"), &s.jobWorkflow, text(c, "按子目录分步复制，完成后校验"))
 		if s.jobWorkflow {
 			ui.Text(c, text(c, "用于本机目录；步骤按目录名排序，失败时等待重试，全部复制完成后执行最终校验。")).FontSize(11).TextColor(t.TextMuted)
-			if !s.saveDefinition {
-				ui.TextInput(c.Key("job-proof"), &s.jobProof).Placeholder(text(c, "可选：已验证的重复目录排除证明"))
-			}
+			ui.TextInput(c.Key("job-proof"), &s.jobProof).Placeholder(text(c, "可选：已验证的重复目录排除证明"))
 		}
 	}
 	ui.Text(c, text(c, "复制保留目标已有文件；同步会使目标与源目录一致。")).FontSize(11).TextColor(t.TextMuted)
@@ -495,7 +522,7 @@ func (s *nativeUI) jobForm(c *ui.Context) {
 			ui.Field(c, text(c, "每路缓冲"), func() { ui.TextInput(c.Key("job-buffer"), &s.jobBuffer).Placeholder("8M") })
 			ui.Field(c, text(c, "CPU 并行度"), func() { ui.TextInput(c.Key("job-cpu"), &s.jobCPU).Placeholder(text(c, "0 表示自动")) })
 			ui.Field(c, text(c, "计划开始"), func() {
-				ui.TextInput(c.Key("job-schedule"), &s.jobSchedule).Placeholder(text(c, "YYYY-MM-DD HH:MM，留空表示接续执行")).Disabled(s.saveDefinition)
+				ui.TextInput(c.Key("job-schedule"), &s.jobSchedule).Placeholder(text(c, "YYYY-MM-DD HH:MM，留空表示接续执行"))
 				showIssue("schedule")
 			})
 			ui.Field(c, text(c, "包含规则"), func() {
@@ -507,14 +534,20 @@ func (s *nativeUI) jobForm(c *ui.Context) {
 		showIssue("parameters")
 	})
 	if s.jobOperation == "sync" {
-		ui.Checkbox(c.Key("job-allow-delete"), &s.jobAllowDelete, text(c, "允许删除目标多余文件"))
+		ui.Checkbox(c.Key("job-allow-delete"), &s.jobAllowDelete, text(c, "允许删除目标多余文件")).Disabled(editing)
 		ui.Field(c, text(c, "单次删除上限"), func() {
-			ui.TextInput(c.Key("max-delete"), &s.jobMaxDelete).Placeholder("10")
+			ui.TextInput(c.Key("max-delete"), &s.jobMaxDelete).Placeholder("10").Disabled(editing)
 			showIssue("max-delete")
 		})
 		ui.Text(c, text(c, "先预览，再确认加入队列。执行时继续检查删除上限。")).FontSize(11).TextColor(t.Warning)
 	}
-	if !editing && !s.jobWorkflow && !s.saveDefinition && s.jobOperation != "check" {
+	if s.previewBusy {
+		ui.Row(c).Gap(8).Children(func() {
+			ui.Spinner(c).Size(14, 14)
+			ui.Text(c, text(c, "预览更改")+"…").FontSize(12).TextColor(t.TextMuted)
+		})
+	}
+	if !editing && !s.jobWorkflow && s.jobOperation != "check" {
 		if s.jobPreview.ID != "" {
 			s.previewPanel(c)
 		}
@@ -525,18 +558,15 @@ func (s *nativeUI) jobFooter(c *ui.Context) {
 	editing := s.editingJobID != ""
 	previewFirst := !editing && s.jobOperation == "sync" && s.jobPreview.ID == ""
 	ui.Row(c).Shrink(0).Gap(8).Children(func() {
-		if !editing && !s.jobWorkflow && !s.saveDefinition && s.jobOperation != "check" && !previewFirst {
-			ui.Button(c.Key("preview-sync"), text(c, "预览更改")).Height(30).Disabled(s.busy).
+		if !editing && !s.jobWorkflow && s.jobOperation != "check" && !previewFirst {
+			ui.Button(c.Key("preview-sync"), text(c, "预览更改")).Height(30).Disabled(s.busy || s.previewBusy).
 				OnClick(func() { s.previewOnly = true; s.addJob() })
 		}
 		ui.Spacer(c)
-		ui.Button(c.Key("hide-job-form"), text(c, "取消")).Height(30).OnClick(func() { s.showJobForm = false })
+		ui.Button(c.Key("hide-job-form"), text(c, "取消")).Height(30).OnClick(func() { s.cancelPreview(); s.showJobForm = false })
 		label := "加入队列"
 		if editing {
 			label = "保存参数"
-		}
-		if s.saveDefinition {
-			label = "保存工作流"
 		}
 		if previewFirst {
 			label = "预览更改"
@@ -545,6 +575,6 @@ func (s *nativeUI) jobFooter(c *ui.Context) {
 		}
 		blocked := !editing && s.jobOperation == "sync" && !previewFirst &&
 			(!s.jobAllowDelete || s.jobPreview.ReportIncomplete || s.jobPreview.Summary.Errors > 0)
-		ui.PrimaryButton(c.Key("add-job"), text(c, label)).Height(30).Disabled(s.busy || blocked).OnClick(s.addJob)
+		ui.PrimaryButton(c.Key("add-job"), text(c, label)).Height(30).Disabled(s.busy || s.previewBusy || blocked).OnClick(s.addJob)
 	})
 }

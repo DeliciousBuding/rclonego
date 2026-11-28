@@ -763,5 +763,12 @@
   "fileOperationFailedHint": "查看详情，检查所选位置后重试。",
   "checkFileAccount": "检查账户",
   "fileErrorDetails": "错误详情",
-  "editFilePath": "编辑路径"
+  "editFilePath": "编辑路径",
+  "parentFolders": "上级目录",
+  "serviceNeedsAttention": "服务需要处理",
+  "cacheOutOfSpace": "缓存空间不足",
+  "cacheErroredFiles": "%d 个文件需要处理",
+  "overviewSetupEngineHint": "打开设置下载推荐版本，或选择本机已安装的 rclone 引擎。",
+  "overviewAddAccountHint": "添加云端账户或直接创建本机传输任务。",
+  "workflowJsonFilter": "工作流 JSON"
 }

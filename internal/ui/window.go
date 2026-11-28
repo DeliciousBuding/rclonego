@@ -30,16 +30,18 @@ func Open(app *core.App, address string) error {
 		}
 		window := mygo.NewWindow(mygo.WindowOptions{
 			Title: "RcloneGo", Width: 1280, Height: 760, MinWidth: 900, MinHeight: 560,
+			StateKey:      "main",
 			TitleBarStyle: titleBarStyle,
 			Vibrancy:      material, Content: ui.View(model.view),
 			AutoHideMenuBar: true, BackgroundColor: "light-dark(" + lightWindowChrome + ", " + darkWindowChrome + ")",
 			UseContentSize: true, DisableFullScreen: true,
 			Hidden: true,
 		})
+		model.languageOverride = mygo.App.ChosenLocale()
 		model.Attach(window)
 		configureNativeFrame(window)
 		removeLanguagePreferenceListener := mygo.App.OnLocaleChanged(func(string) {
-			model.languageOverride = savedLanguagePreference(app.DataDirectory())
+			model.languageOverride = mygo.App.ChosenLocale()
 			if !model.isError {
 				model.notice = ""
 			}
@@ -110,6 +112,10 @@ func Open(app *core.App, address string) error {
 			window.OnClosed(removeLocaleListener)
 		}
 		mygo.App.OnBeforeQuit(func(event *mygo.QuitEvent) {
+			if event.SessionEnding {
+				quitting = true
+				return
+			}
 			if !explicitQuit && updateRestartBlocked(app) {
 				event.PreventDefault()
 				model.setError(fmt.Errorf("%s", locales.Text("任务或映射正在使用，请在空闲后重启完成更新")))
@@ -118,6 +124,15 @@ func Open(app *core.App, address string) error {
 			}
 			quitting = true
 		})
+		mygo.App.OnQuitCanceled(func() {
+			quitting = false
+			explicitQuit = false
+		})
+		removeResumeListener := mygo.Power.OnResume(func() {
+			app.RefreshRuntime()
+			go model.refresh(context.Background(), true)
+		})
+		window.OnClosed(removeResumeListener)
 		mygo.App.OnActivate(func(bool) { show() })
 		window.OnClose(func(event *mygo.CloseEvent) {
 			if model.trayAvailable && !quitting {
@@ -126,7 +141,11 @@ func Open(app *core.App, address string) error {
 			}
 		})
 		ctx, cancel := context.WithCancel(context.Background())
-		window.OnClosed(cancel)
+		window.OnClosed(func() {
+			model.cancelPreview()
+			model.releasePowerBlockers()
+			cancel()
+		})
 		model.StartPolling(ctx)
 		if !mygo.App.WasOpenedAtLogin() || !model.trayAvailable {
 			window.Show()

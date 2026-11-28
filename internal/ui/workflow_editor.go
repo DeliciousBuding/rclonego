@@ -122,9 +122,8 @@ func (s *nativeUI) workflowOverlays(c *ui.Context) {
 	// MyGo DialogBase provides modal focus, dismissal and accessibility.
 	ui.DialogBase(c.Key("workflow-editor"), &w.editorOpen, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(ui.RGBA(25, 30, 40, .16))
-		panel.Width(540).MaxWidthPercent(90).MaxHeightPercent(88).Padding(22).Gap(16).
-			Radius(16).Background(t.Background).Shadow(0, 12, 36, 0, ui.RGBA(0, 0, 0, .12))
+		styleDialogSurface(c, backdrop, panel, 540)
+		panel.Padding(22).Gap(16)
 		ui.Row(c).Children(func() {
 			ui.Text(c, text(c, title)).FontSize(17).FontWeight(600).Grow(1).MinWidth(0)
 			iconButton(c.Key("close-workflow-editor"), iconClose, "关闭工作流编辑").OnClick(func() { w.editorOpen = false })
@@ -233,7 +232,7 @@ func writePortableWorkflow(path string, definition core.WorkflowDefinition) (err
 func (s *nativeUI) importWorkflow() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: s.win, Title: "导入工作流", Filters: []mygo.FileFilter{{Name: "工作流 JSON", Extensions: []string{"json"}}},
+			Parent: s.win, Title: locales.Text("导入工作流"), Filters: []mygo.FileFilter{{Name: locales.Text("工作流 JSON"), Extensions: []string{"json"}}},
 		})
 		if err == nil && len(paths) == 0 {
 			return
@@ -255,8 +254,8 @@ func (s *nativeUI) importWorkflow() {
 func (s *nativeUI) exportWorkflow(definition core.WorkflowDefinition) {
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: s.win, Title: "导出工作流", DefaultPath: "workflow.json",
-			Filters: []mygo.FileFilter{{Name: "工作流 JSON", Extensions: []string{"json"}}},
+			Parent: s.win, Title: locales.Text("导出工作流"), DefaultPath: "workflow.json",
+			Filters: []mygo.FileFilter{{Name: locales.Text("工作流 JSON"), Extensions: []string{"json"}}},
 		})
 		if err == nil && path == "" {
 			return
@@ -268,8 +267,7 @@ func (s *nativeUI) exportWorkflow(definition core.WorkflowDefinition) {
 			if err != nil {
 				s.setError(err)
 			} else {
-				s.isError, s.notice = false, "工作流已导出"
-				s.noticeUntil = time.Now().Add(4 * time.Second)
+				s.showToast(locales.Text("导出工作流") + locales.CompletedSuffix())
 			}
 		})
 	}()

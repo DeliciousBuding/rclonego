@@ -37,8 +37,9 @@ func (s *nativeUI) remotesPage(c *ui.Context) {
 			for _, remote := range s.remotes {
 				ui.Row(c).Padding(12, 0).Gap(14).BorderWidth(0, 0, 0.5, 0).
 					BorderColor(t.Border).Children(func() {
-					ui.Box(c).Size(36, 36).Radius(10).Center().Background(t.Accent.Alpha(0.07)).
-						Children(func() { remoteLogo(c, remote.Type, 24) })
+					ui.Box(c).Size(36, 36).Radius(radiusMD).Center().Background(paletteFor(t).logoPlate).
+						Border(1, paletteFor(t).borderSubtle).
+						Children(func() { remoteLogo(c, remote.Type, 22) })
 					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 						ui.Text(c, remote.Name).FontSize(13).FontWeight(600).SingleLine().Tooltip(remote.Name)
 						label := providerName(remote.Type)

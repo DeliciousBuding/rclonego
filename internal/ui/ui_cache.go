@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/DeliciousBuding/rclonego/internal/core"
@@ -42,8 +43,8 @@ func (s *nativeUI) cacheOverlays(c *ui.Context) {
 	w := &s.cacheUI
 	ui.DialogBase(c.Key("mount-cache"), &w.open, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(540).MaxWidthPercent(90).MaxHeightPercent(88).Padding(20).Gap(14).Radius(16).Background(t.Background)
+		styleDialogSurface(c, backdrop, panel, 540)
+		panel.Padding(20).Gap(14)
 		ui.Row(c).Children(func() {
 			sectionHeading(c, "缓存与写回")
 			ui.Spacer(c)
@@ -71,7 +72,14 @@ func (s *nativeUI) cacheOverlays(c *ui.Context) {
 					s.metric(c, "正在写回", fmt.Sprint(disk.UploadsInProgress))
 				})
 				if disk.OutOfSpace || disk.ErroredFiles > 0 {
-					ui.Text(c, fmt.Sprintf(text(c, "缓存空间不足：%t · %d 个文件需要处理"), disk.OutOfSpace, disk.ErroredFiles)).FontSize(12).TextColor(t.Warning)
+					var parts []string
+					if disk.OutOfSpace {
+						parts = append(parts, text(c, "缓存空间不足"))
+					}
+					if disk.ErroredFiles > 0 {
+						parts = append(parts, fmt.Sprintf(text(c, "%d 个文件需要处理"), disk.ErroredFiles))
+					}
+					ui.Text(c, strings.Join(parts, " · ")).FontSize(12).TextColor(t.Warning)
 				}
 			}
 			ui.Text(c, text(c, "VFS 缓存可以被回收；需要长期离线使用时，请保存独立的本机副本。")).FontSize(11).TextColor(t.TextMuted).MaxLines(3)
@@ -93,9 +101,13 @@ func (s *nativeUI) cacheOverlays(c *ui.Context) {
 	})
 	ui.DialogBase(c.Key("offline-copy"), &w.offlineOpen, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(520).MaxWidthPercent(90).MaxHeightPercent(88).Padding(22).Gap(14).Radius(16).Background(t.Background)
-		sectionHeading(c, "保存离线副本")
+		styleDialogSurface(c, backdrop, panel, 520)
+		panel.Padding(22).Gap(14)
+		ui.Row(c).Children(func() {
+			sectionHeading(c, "保存离线副本")
+			ui.Spacer(c)
+			iconButton(c.Key("close-offline-copy"), iconClose, "关闭").OnClick(func() { w.offlineOpen = false })
+		})
 		ui.Form(c, func() {
 			ui.Field(c, text(c, "名称"), func() { ui.TextInput(c.Key("name"), &w.name).AutoFocus() })
 			ui.Field(c, text(c, "云端源路径"), func() { s.storagePathInput(c.Key("source"), &w.source, "云端源路径", false) })

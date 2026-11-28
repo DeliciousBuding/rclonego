@@ -86,9 +86,9 @@ func (s *nativeUI) transferFolders(c *ui.Context, scope string, nodes []*core.Tr
 					ui.Text(c, node.Name).FontSize(12).SingleLine().Tooltip(node.Path)
 					ui.Progress(c, progressValue(node.Bytes, node.TotalBytes)).Height(3).Label(node.Name + text(c, " 的进度"))
 				})
-				ui.Column(c).Width(105).Gap(2).Children(func() {
-					ui.Text(c, formatBytes(node.Bytes)+" / "+formatBytes(node.TotalBytes)).FontSize(10).TextColor(c.Theme().TextMuted).SingleLine()
-					ui.Text(c, fmt.Sprintf("%.2f MiB/s", node.Speed/1024/1024)).FontSize(10).TextColor(c.Theme().TextMuted)
+				ui.Column(c).Width(132).AlignItems(ui.End).Gap(2).Children(func() {
+					numericText(c, formatBytes(node.Bytes)+" / "+formatBytes(node.TotalBytes)).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+					numericText(c, fmt.Sprintf("%.2f MiB/s", node.Speed/1024/1024)).FontSize(11).TextColor(c.Theme().TextMuted)
 				})
 			})
 		}
@@ -107,9 +107,9 @@ func (s *nativeUI) queuedJobs(c *ui.Context) {
 		for i, job := range pending {
 			ui.Row(c.Key("queued-"+job.ID)).Padding(9, 0).Gap(10).
 				BorderWidth(0, 0, 0.5, 0).BorderColor(c.Theme().Border).Children(func() {
-				ui.Text(c, fmt.Sprintf("%02d", i+1)).FontSize(11).TextColor(c.Theme().TextMuted).Width(24)
+				numericText(c, fmt.Sprintf("%02d", i+1)).FontSize(11).TextColor(c.Theme().TextMuted).Width(24)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, job.Name).FontWeight(500).SingleLine()
+					ui.Text(c, job.Name).FontWeight(500).SingleLine().Tooltip(job.Name)
 					when := text(c, "接续执行")
 					if job.NotBefore != nil {
 						when = text(c, "计划于 ") + dateTime(c, *job.NotBefore)

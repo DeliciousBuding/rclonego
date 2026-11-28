@@ -14,8 +14,7 @@ func TestUpdateRelaunchWaitsForOwnedWork(t *testing.T) {
 		t.Fatal("running transfer did not defer update relaunch")
 	}
 	state.Jobs[0].Status = "completed"
-	state.OwnedMounts = map[string]int{"synthetic-mount": 42}
-	mounts := []core.MountView{{MountConfig: core.MountConfig{ID: "synthetic-mount"}, PID: 42, Running: true}}
+	mounts := []core.MountView{{MountConfig: core.MountConfig{ID: "synthetic-mount"}, PID: 42, Running: true, Owned: true}}
 	if updateBusyReason(state, mounts) == "" {
 		t.Fatal("owned active mount did not defer update relaunch")
 	}
@@ -23,6 +22,11 @@ func TestUpdateRelaunchWaitsForOwnedWork(t *testing.T) {
 	if updateBusyReason(state, mounts) == "" {
 		t.Fatal("owned POSIX mount with an unavailable sampled PID did not defer relaunch")
 	}
+	mounts[0].Owned = false
+	if updateBusyReason(state, mounts) != "" {
+		t.Fatal("unowned or stale mount blocked updates")
+	}
+	mounts[0].Owned = true
 	mounts[0].Running = false
 	if updateBusyReason(state, mounts) != "" {
 		t.Fatal("stale stopped ownership blocks updates")

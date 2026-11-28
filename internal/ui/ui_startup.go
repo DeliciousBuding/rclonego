@@ -9,14 +9,21 @@ import (
 )
 
 // MyGo's system startup entry launches the executable without profile flags.
-// Only the default profile can register it without opening a different profile
-// at the next login.
+// Only the default profile using its standard rclone configuration can register
+// it without opening a different profile or account list at the next login.
 func (s *nativeUI) canConfigureLogin() bool {
 	standard, err := session.DefaultDataDir()
 	if err != nil {
 		return false
 	}
-	return sameDataDirectory(s.app.DataDirectory(), standard)
+	if !sameDataDirectory(s.app.DataDirectory(), standard) {
+		return false
+	}
+	configPath := s.app.EngineClient().ConfigPath
+	if configPath == "" {
+		return true
+	}
+	return sameDataDirectory(configPath, filepath.Join(standard, "rclone.conf"))
 }
 
 func sameDataDirectory(left, right string) bool {

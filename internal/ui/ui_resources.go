@@ -69,8 +69,8 @@ func (s *nativeUI) resourcesPage(c *ui.Context) {
 		sectionHeading(c, "本客户端")
 		ui.Row(c).Gap(16).Children(func() {
 			ui.Text(c, text(c, "名称")).Grow(1).MinWidth(0).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, "CPU").Width(66).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, text(c, "进程内存")).Width(96).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "CPU").Width(72).FontSize(11).TextColor(t.TextMuted).TextAlign(ui.End)
+			ui.Text(c, text(c, "进程内存")).Width(96).FontSize(11).TextColor(t.TextMuted).TextAlign(ui.End)
 		})
 		if s.resources.Error != "" {
 			ui.Text(c, s.resources.Error).FontSize(12).TextColor(t.TextMuted)
@@ -206,8 +206,8 @@ func (s *nativeUI) processResourceRow(c *ui.Context, process core.ProcessResourc
 		if process.MemoryAvailable {
 			memory = formatBytes(process.MemoryBytes)
 		}
-		ui.Text(c, cpu).FontSize(13).Width(66)
-		ui.Text(c, memory).FontSize(13).Width(96)
+		numericText(c, cpu).FontSize(13).Width(72).TextAlign(ui.End)
+		numericText(c, memory).FontSize(13).Width(96).TextAlign(ui.End)
 	})
 }
 

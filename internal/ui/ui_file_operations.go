@@ -178,8 +178,8 @@ func (s *nativeUI) fileOperationDetails(c *ui.Context) {
 	}
 	ui.DialogBase(c.Key("file-operation-details"), &operation.detailsOpen, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(560).MaxWidthPercent(90).MaxHeightPercent(80).Padding(18).Gap(10).Radius(12).Background(t.Background)
+		styleDialogSurface(c, backdrop, panel, 560)
+		panel.MaxHeightPercent(80).Padding(18).Gap(10)
 		ui.Row(c).Gap(8).Children(func() {
 			sectionHeading(c, "未加入的项目")
 			ui.Spacer(c)

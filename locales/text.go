@@ -2,6 +2,7 @@ package locales
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 	"sync"
 
@@ -17,14 +18,20 @@ var sourceMessages = sync.OnceValue(func() map[string]string {
 	if err := json.Unmarshal(data, &messages); err != nil {
 		panic(err)
 	}
-	keys := make(map[string]string, len(messages))
-	for key, raw := range messages {
-		if strings.HasPrefix(key, "@") {
-			continue
+	names := make([]string, 0, len(messages))
+	for key := range messages {
+		if !strings.HasPrefix(key, "@") {
+			names = append(names, key)
 		}
+	}
+	sort.Strings(names)
+	keys := make(map[string]string, len(names))
+	for _, key := range names {
 		var source string
-		if json.Unmarshal(raw, &source) == nil {
-			keys[source] = key
+		if json.Unmarshal(messages[key], &source) == nil {
+			if _, exists := keys[source]; !exists {
+				keys[source] = key
+			}
 		}
 	}
 	return keys

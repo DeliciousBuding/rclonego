@@ -235,6 +235,7 @@ func TestThemeTextContrastAcrossAppearance(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		theme := modernTheme(dark, ui.Preferences{})
+		danger := dangerButtonTheme(theme)
 		for _, pair := range []struct {
 			name       string
 			text, fill ui.Color
@@ -244,6 +245,9 @@ func TestThemeTextContrastAcrossAppearance(t *testing.T) {
 			{"primary", theme.AccentText, theme.Accent},
 			{"primary hover", theme.AccentText, theme.AccentHover},
 			{"primary pressed", theme.AccentText, theme.AccentPressed},
+			{"danger primary", danger.AccentText, danger.Accent},
+			{"danger hover", danger.AccentText, danger.AccentHover},
+			{"danger pressed", danger.AccentText, danger.AccentPressed},
 		} {
 			text, fill := luminance(pair.text), luminance(pair.fill)
 			ratio := (max(text, fill) + 0.05) / (min(text, fill) + 0.05)

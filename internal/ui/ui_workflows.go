@@ -12,10 +12,6 @@ import (
 
 const workflowHistoryPageSize = 20
 
-var (
-	workflowEditIcon = lineIcon(`<path d="m16 3 5 5-12 12H4v-5Z"/><path d="m14 5 5 5"/>`)
-)
-
 type workflowRunSummary struct {
 	status    string
 	steps     int
@@ -117,7 +113,7 @@ func (s *nativeUI) workflowsPage(c *ui.Context) {
 			actionButton(c.Key("save-workflow"), iconPlus, "新建工作流…", true).Disabled(s.busy).
 				OnClick(func() { s.beginWorkflowEditor(core.WorkflowDefinition{}, false) })
 		})
-		ui.TextInput(c.Key("workflow-search"), &w.definitionSearch).FillWidth().
+		ui.SearchField(c.Key("workflow-search"), &w.definitionSearch).FillWidth().
 			Label(text(c, "搜索工作流")).Placeholder(text(c, "搜索名称或路径"))
 		contentScroll(c).Grow(1).Gap(18).Children(func() {
 			ui.Row(c).Children(func() {
@@ -148,10 +144,10 @@ func (s *nativeUI) workflowsPage(c *ui.Context) {
 			})
 			if len(rows) > 0 || w.historyOffset > 0 || w.historySearch != "" || w.historyStatus != "全部状态" {
 				ui.Row(c).Gap(8).Children(func() {
-					ui.TextInput(c.Key("history-search"), &w.historySearch).Grow(1).MinWidth(0).
+					ui.SearchField(c.Key("history-search"), &w.historySearch).Grow(1).MinWidth(0).
 						Label(text(c, "筛选本页执行记录")).Placeholder(text(c, "筛选本页名称或运行 ID"))
 					translatedSelect(c.Key("history-status"), &w.historyStatus, []string{"全部状态", "活动", "需处理", "已完成", "已归档"}).
-						Width(112).Label(text(c, "执行状态筛选"))
+						Width(148).Label(text(c, "执行状态筛选"))
 				})
 			}
 			visible := 0
@@ -195,7 +191,7 @@ func (s *nativeUI) workflowDefinitionRow(c *ui.Context, definition core.Workflow
 		actionButton(c.Key("run"), iconPlay, "执行", false).Disabled(s.busy).OnClick(func() {
 			s.run(text(c, "启动工作流"), func() error { _, err := s.app.StartWorkflow(definition.ID, ""); return err })
 		})
-		iconButton(c.Key("edit"), workflowEditIcon, "编辑工作流").Disabled(s.busy).OnClick(func() { s.beginWorkflowEditor(definition, false) })
+		iconButton(c.Key("edit"), iconRename, "编辑工作流").Disabled(s.busy).OnClick(func() { s.beginWorkflowEditor(definition, false) })
 		iconButton(c.Key("more"), iconMore, "更多工作流操作").Disabled(s.busy).Menu(func(m *ui.Menu) {
 			if m.Item(text(c, "复制工作流")).Chosen() {
 				s.beginWorkflowEditor(definition, true)
@@ -204,7 +200,7 @@ func (s *nativeUI) workflowDefinitionRow(c *ui.Context, definition core.Workflow
 				s.exportWorkflow(definition)
 			}
 			m.Separator()
-			if m.Item(text(c, "删除定义，保留执行记录")).Chosen() {
+			if m.Item(text(c, "删除定义，保留执行记录")).Danger().Chosen() {
 				s.run(text(c, "删除工作流"), func() error { return s.app.DeleteDefinition(definition.ID) })
 			}
 		})
@@ -294,9 +290,8 @@ func (s *nativeUI) workflowReport(c *ui.Context) {
 	report := s.workflowUI.report
 	open := true
 	ui.DialogBase(c.Key("workflow-report"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(25, 30, 40, .16))
-		panel.Width(600).MaxWidthPercent(90).MaxHeightPercent(88).Padding(22).Gap(14).
-			Radius(16).Background(t.Background).Shadow(0, 12, 36, 0, ui.RGBA(0, 0, 0, .12))
+		styleDialogSurface(c, backdrop, panel, 600)
+		panel.Padding(22).Gap(14)
 		ui.Row(c).Shrink(0).Gap(8).Children(func() {
 			sectionHeading(c, "执行结果")
 			ui.Spacer(c)

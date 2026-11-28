@@ -40,50 +40,72 @@ func automationLabel(value core.Automation) string {
 		"interrupted": "等待恢复", "attention": "需要处理"}[value.Status], value.Status)
 }
 
+func automationStatusColor(c *ui.Context, value core.Automation) ui.Color {
+	t := c.Theme()
+	if !value.Enabled {
+		return t.TextMuted
+	}
+	switch value.Status {
+	case "watching", "queued", "running":
+		return t.Accent
+	case "paused", "attention":
+		return t.Warning
+	case "interrupted":
+		return t.Danger
+	default:
+		return t.TextMuted
+	}
+}
+
 func (s *nativeUI) automationsPage(c *ui.Context) {
 	t := c.Theme()
+	p := paletteFor(t)
 	ui.Column(c).Grow(1).MinHeight(0).Gap(16).Children(func() {
 		pageHeading(c, "自动任务", "变化合并后执行，任务之间不会重叠", func() {
 			actionButton(c.Key("new-automation"), iconPlus, "添加自动任务…", true).Disabled(s.busy).OnClick(func() { s.beginAutomation(core.Automation{}) })
 		})
 		contentScroll(c).Grow(1).Gap(12).Children(func() {
 			if len(s.automations) == 0 {
-				emptyState(c, iconSchedule, "按需启用自动运行", "监听本机目录变化，或定期执行已保存的工作流")
+				emptyState(c, iconSchedule, "按需启用自动运行", "监听本机目录变化，或定期执行已保存的工作流", func() {
+					actionButton(c.Key("empty-new-automation"), iconPlus, "添加自动任务…", true).Disabled(s.busy).OnClick(func() { s.beginAutomation(core.Automation{}) })
+				})
 			}
 			for _, value := range s.automations {
-				ui.Column(c.Key(value.ID)).Padding(14).Gap(9).Radius(10).Background(t.Surface).Children(func() {
+				item := value
+				ui.Column(c.Key(item.ID)).Padding(14).Gap(9).Radius(radiusLG).Background(t.Surface).Border(1, p.borderSubtle).Children(func() {
 					ui.Row(c).Gap(10).Children(func() {
-						ui.Icon(c, iconSchedule).FontSize(20).TextColor(t.Accent)
-						ui.Text(c, value.Name).Grow(1).MinWidth(0).FontWeight(600).SingleLine()
-						statusDot(c, automationLabel(value), t.TextMuted)
-						iconButton(c.Key("edit"), iconEngine, "编辑自动任务").Disabled(s.busy).OnClick(func() { s.beginAutomation(value) })
+						ui.Icon(c, iconSchedule).FontSize(18).TextColor(t.Accent)
+						ui.Text(c, item.Name).Grow(1).MinWidth(0).FontWeight(600).SingleLine().Tooltip(item.Name)
+						statusDot(c, automationLabel(item), automationStatusColor(c, item))
+						iconButton(c.Key("edit"), iconRename, "编辑自动任务").Disabled(s.busy).OnClick(func() { s.beginAutomation(item) })
+						iconButton(c.Key("more"), iconMore, "更多").Disabled(s.busy).Menu(func(m *ui.Menu) {
+							if m.Item(text(c, "删除自动任务，保留队列记录")).Danger().Chosen() {
+								s.run(text(c, "删除自动任务"), func() error { return s.app.DeleteAutomation(item.ID) })
+							}
+						})
 					})
-					if value.Kind == "watch" {
-						ui.Text(c, value.Source+" → "+value.Destination).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(value.Source + " → " + value.Destination)
+					if item.Kind == "watch" {
+						ui.Text(c, item.Source+" → "+item.Destination).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(item.Source + " → " + item.Destination)
 					} else {
-						ui.Text(c, fmt.Sprintf(text(c, "每 %d 分钟执行一次"), value.IntervalSeconds/60)).FontSize(11).TextColor(t.TextMuted)
+						ui.Text(c, fmt.Sprintf(text(c, "每 %d 分钟执行一次"), item.IntervalSeconds/60)).FontSize(11).TextColor(t.TextMuted)
 					}
-					if value.NextRunAt != nil {
-						ui.Text(c, text(c, "下次执行：")+dateTime(c, *value.NextRunAt)).FontSize(11).TextColor(t.TextMuted)
+					if item.NextRunAt != nil {
+						ui.Text(c, text(c, "下次执行：")+dateTime(c, *item.NextRunAt)).FontSize(11).TextColor(t.TextMuted)
 					}
-					if value.Error != "" || value.WatchWarning != "" {
-						ui.Text(c, core.ValueOr(value.Error, value.WatchWarning)).FontSize(11).TextColor(t.Warning).MaxLines(3)
+					if item.Error != "" || item.WatchWarning != "" {
+						ui.Text(c, core.ValueOr(item.Error, item.WatchWarning)).FontSize(11).TextColor(t.Warning).MaxLines(3)
 					}
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						label := "启用"
-						if value.Enabled {
+						if item.Enabled {
 							label = "停用"
 						}
-						ui.Button(c.Key("enable"), text(c, label)).Disabled(s.busy).OnClick(func() {
-							next := value
-							next.Enabled = !value.Enabled
+						ui.Button(c.Key("enable"), text(c, label)).Height(28).Disabled(s.busy).OnClick(func() {
+							next := item
+							next.Enabled = !item.Enabled
 							s.run(text(c, "更新自动任务"), func() error { _, err := s.app.SaveAutomation(next); return err })
 						})
-						ui.Button(c.Key("run"), text(c, "执行一次")).Disabled(s.busy).OnClick(func() { s.run(text(c, "触发任务"), func() error { return s.app.TriggerAutomation(value.ID) }) })
-						ui.Spacer(c)
-						iconButton(c.Key("delete"), iconTrash, "删除自动任务，保留队列记录").Disabled(s.busy).OnClick(func() {
-							s.run(text(c, "删除自动任务"), func() error { return s.app.DeleteAutomation(value.ID) })
-						})
+						ui.Button(c.Key("run"), text(c, "执行一次")).Height(28).Disabled(s.busy).OnClick(func() { s.run(text(c, "触发任务"), func() error { return s.app.TriggerAutomation(item.ID) }) })
 					})
 				})
 			}
@@ -95,8 +117,8 @@ func (s *nativeUI) automationOverlays(c *ui.Context) {
 	w := &s.automationUI
 	ui.DialogBase(c.Key("automation-editor"), &w.open, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(520).MaxWidthPercent(90).MaxHeightPercent(88).Padding(22).Gap(14).Radius(16).Background(t.Background)
+		styleDialogSurface(c, backdrop, panel, 520)
+		panel.Padding(22).Gap(14)
 		ui.Row(c).Children(func() {
 			sectionHeading(c, "自动任务")
 			ui.Spacer(c)

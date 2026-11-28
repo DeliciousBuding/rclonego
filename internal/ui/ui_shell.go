@@ -3,81 +3,20 @@ package desktop
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"time"
+
 	"github.com/DeliciousBuding/rclonego/internal/core"
 	"github.com/DeliciousBuding/rclonego/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-	"runtime"
-	"time"
 )
-
-const (
-	lightWindowChrome = "#f1f3f7"
-	darkWindowChrome  = "#29292c"
-)
-
-func windowChrome(dark bool) ui.Color {
-	if dark {
-		return ui.Hex(darkWindowChrome)
-	}
-	return ui.Hex(lightWindowChrome)
-}
-
-func modernTheme(dark bool, prefs ui.Preferences) *ui.Theme {
-	t := ui.LightTheme()
-	if dark {
-		t = ui.DarkTheme()
-	}
-	t.Background = ui.Hex("#fbfbfd")
-	t.Surface = ui.Hex("#ffffff")
-	t.SurfaceHover = ui.RGBA(0, 0, 0, 0.04)
-	t.SurfacePressed = ui.RGBA(0, 114, 223, 0.10)
-	t.Border = ui.RGBA(60, 60, 67, 0.11)
-	t.Text = ui.Hex("#1d1d1f")
-	t.TextMuted = ui.Hex("#6e6e73")
-	t.Accent = ui.Hex("#0072df")
-	t.AccentHover = ui.Hex("#0067c9")
-	t.AccentPressed = ui.Hex("#005eb8")
-	t.AccentText = ui.Hex("#ffffff")
-	t.Danger = ui.Hex("#c9342c")
-	t.Warning = ui.Hex("#90610c")
-	t.Success = ui.Hex("#28734c")
-	t.Selection = t.Accent.Alpha(0.14)
-	t.Focus = t.Accent.Alpha(0.45)
-	t.Radius = 7
-	t.Spacing = 4
-	t.FontSize = 13
-	t.Font = ""
-	if dark {
-		t.Background = ui.Hex("#1f1f21")
-		t.Surface = ui.Hex("#303033")
-		t.SurfaceHover = ui.RGBA(255, 255, 255, 0.06)
-		t.Text = ui.Hex("#f5f5f7")
-		t.TextMuted = ui.Hex("#aeaeb2")
-		t.Border = ui.RGBA(255, 255, 255, 0.12)
-		t.Accent = ui.Hex("#0a84ff")
-		t.AccentHover = ui.Hex("#2692ff")
-		t.AccentPressed = ui.Hex("#0b7eef")
-		t.AccentText = ui.Hex("#091522")
-		t.SurfacePressed = t.Accent.Alpha(0.20)
-		t.Selection = t.Accent.Alpha(0.18)
-		t.Focus = t.Accent.Alpha(0.55)
-		t.Danger = ui.Hex("#ff6961")
-		t.Warning = ui.Hex("#e4bc4f")
-		t.Success = ui.Hex("#6acb80")
-	}
-	if prefs.HighContrast {
-		t.TextMuted = t.TextMuted.Mix(t.Text, 0.4)
-		t.Border = t.Border.Mix(t.Text, 0.4)
-	}
-	if prefs.TextScale > 0 {
-		t.FontSize *= prefs.TextScale
-	}
-	return t
-}
 
 func (s *nativeUI) view(c *ui.Context) {
+	if runtime.GOOS != "darwin" {
+		c.SetMenuPresentation(ui.PopoverMenus)
+	}
 	if c.Shortcut(ui.Cmd, ui.KeyComma) {
 		s.page = "settings"
 	}
@@ -86,6 +25,7 @@ func (s *nativeUI) view(c *ui.Context) {
 	}
 	dark := s.appearance == "dark" || (s.appearance == "system" && c.Theme().Dark)
 	t := modernTheme(dark, c.Preferences())
+	p := paletteFor(t)
 	c.Root().Background(ui.Transparent)
 	ui.Themed(c, t).Fill().Background(ui.Transparent).Children(func() {
 		// Windows' native caption cannot share a translucent content tint.
@@ -93,25 +33,21 @@ func (s *nativeUI) view(c *ui.Context) {
 		// introduce a seam between the caption and sidebar.
 		vibrant := runtime.GOOS != "windows" && c.Vibrancy() &&
 			!c.Preferences().ReduceTransparency && !c.Preferences().HighContrast
-		chrome, tint := windowChrome(t.Dark), ui.Hex("#fbfbfd").Alpha(0.46)
+		chrome, tint := windowChrome(t.Dark), ui.Hex("#f6f7f9").Alpha(0.42)
 		if t.Dark {
-			tint = ui.Hex("#424246").Alpha(0.46)
+			tint = ui.Hex("#161618").Alpha(0.46)
 		}
 		if vibrant && c.WindowActive() {
-			// Let the native material do the blur. One neutral tint tempers
-			// wallpaper color across navigation and the canvas corners.
 			chrome = tint
 		}
-		// Windows replaces inactive Acrylic with gray. An opaque themed
-		// fallback keeps inactive and reduced-transparency chrome readable.
 		shell := ui.Column(c).Fill().Background(chrome)
 		shell.Children(func() {
 			if c.TitleBar().Height > 0 {
 				s.titleBar(c)
 			}
 			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				s.sidebar(c)
-				s.main(c)
+				s.sidebar(c, p)
+				s.main(c, p)
 			})
 		})
 		s.editOverlays(c)
@@ -137,19 +73,34 @@ func (s *nativeUI) titleBar(c *ui.Context) {
 }
 
 func (s *nativeUI) navigationCommands(c *ui.Context) {
-	command := ui.ButtonBase(c.Key("commands")).Height(30).Padding(0, 8).Gap(7).
-		Radius(7).Role(ui.RoleButton).Label(text(c, "搜索命令")).Tooltip(text(c, "搜索命令")).
+	t := c.Theme()
+	p := paletteFor(t)
+	shortcutHint := "Ctrl+K"
+	if runtime.GOOS == "darwin" {
+		shortcutHint = "⌘K"
+	}
+	inTitleBar := c.TitleBar().Height > 0
+	command := ui.ButtonBase(c.Key("commands")).Height(30).Padding(0, 8).Gap(6).
+		Radius(radiusMD).Role(ui.RoleButton).Label(text(c, "搜索命令")).
+		Tooltip(text(c, "搜索命令")+" ("+shortcutHint+")").
 		KeyShortcuts(ui.Cmd, ui.KeyK).
+		Background(t.Surface.Alpha(0.75)).Border(1, p.borderSubtle).
 		OnClick(func() { s.commandOpen, s.commandQuery, s.commandIndex = true, "", 0 })
+	if !inTitleBar {
+		command.Grow(1).MinWidth(0)
+	}
 	if command.Hovered() {
-		command.Background(c.Theme().SurfaceHover)
+		command.Background(t.SurfaceHover)
 	}
 	if command.Pressed() {
-		command.Background(c.Theme().SurfacePressed)
+		command.Background(t.SurfacePressed)
 	}
 	command.Children(func() {
-		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-		ui.Text(c, text(c, "搜索命令")).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
+		ui.Text(c, text(c, "搜索命令")).Grow(1).MinWidth(0).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		if inTitleBar {
+			ui.Text(c, shortcutHint).FontSize(10).TextColor(t.TextMuted.Alpha(0.8)).SingleLine()
+		}
 	})
 	iconButton(c.Key("refresh"), iconRefresh, "刷新状态").OnClick(func() {
 		s.app.RefreshRuntime()
@@ -157,23 +108,26 @@ func (s *nativeUI) navigationCommands(c *ui.Context) {
 	}).Disabled(s.busy)
 }
 
-func (s *nativeUI) sidebar(c *ui.Context) {
+func (s *nativeUI) sidebar(c *ui.Context, p surfacePalette) {
 	t := c.Theme()
-	navigationTheme := *t
-	// Navigation uses translucent selection with the normal text color;
-	// primary buttons elsewhere keep the theme's contrasting foreground.
-	navigationTheme.AccentText = t.Text
+	// Unselected items use muted icons so only the active view carries accent weight.
+	unselectedTheme := *t
+	unselectedTheme.Accent = t.TextMuted
+	unselectedTheme.AccentText = t.Text
+
+	selectedTheme := *t
+	selectedTheme.AccentText = t.Text
+
 	queued := 0
 	for _, job := range s.jobs {
 		if job.Status == "pending" || job.Status == "running" || job.Status == "handoff" {
 			queued++
 		}
 	}
-	side := ui.Themed(c, &navigationTheme).Width(208).Shrink(0).FillHeight()
-	side.Background(ui.Transparent)
+	side := ui.Column(c).Width(208).Shrink(0).FillHeight().Background(ui.Transparent)
 	side.Children(func() {
 		if c.TitleBar().Height == 0 {
-			ui.Row(c).Height(48).Shrink(0).Padding(0, 12).Gap(4).Children(func() {
+			ui.Row(c).Height(48).Shrink(0).Padding(0, 12).Gap(6).Children(func() {
 				s.navigationCommands(c)
 			})
 		}
@@ -191,30 +145,59 @@ func (s *nativeUI) sidebar(c *ui.Context) {
 				{"remotes", "云端账户", iconRemotes},
 				{"resources", "运行与资源", iconResources},
 			} {
-				entry := ui.SidebarItem(c, item.id, item.icon, text(c, item.label)).
-					Height(36).Padding(0, 10).Radius(8).FontWeight(500)
-				entry.OnClick(func() { s.fileOperationFocus = false })
-				if s.page == item.id {
-					entry.Background(t.Accent.Alpha(0.24))
+				active := s.page == item.id
+				itemTheme := &unselectedTheme
+				if active {
+					itemTheme = &selectedTheme
 				}
-				if item.id == "queue" && queued > 0 {
-					entry.Children(func() {
-						ui.Text(c, fmt.Sprint(queued)).FontSize(11).TextColor(t.TextMuted)
-					})
-				}
+				ui.Themed(c, itemTheme).Background(ui.Transparent).Children(func() {
+					weight := 500
+					if active {
+						weight = 600
+					}
+					entry := ui.SidebarItem(c, item.id, item.icon, text(c, item.label)).
+						Height(34).Padding(0, 10).Radius(radiusMD).FontWeight(weight)
+					entry.OnClick(func() { s.fileOperationFocus = false })
+					if active {
+						entry.Background(p.navSelected)
+					}
+					if item.id == "queue" && queued > 0 {
+						entry.Children(func() {
+							ui.Badge(c, fmt.Sprint(queued)).FontFeatures("tnum")
+						})
+					}
+				})
 			}
-		}).Grow(1).Padding(8, 12).Gap(4).Background(ui.Transparent).Label(text(c, "主导航"))
+		}).Grow(1).Padding(8, 12).Gap(3).Background(ui.Transparent).Label(text(c, "主导航"))
 		ui.Sidebar(c.Key("preferences-navigation"), &s.page, func() {
-			entry := ui.SidebarItem(c, "settings", iconSettings, text(c, "设置")).
-				Height(36).Padding(0, 10).Radius(8).FontWeight(500)
-			if s.page == "settings" {
-				entry.Background(t.Accent.Alpha(0.24))
+			active := s.page == "settings"
+			itemTheme := &unselectedTheme
+			if active {
+				itemTheme = &selectedTheme
 			}
+			ui.Themed(c, itemTheme).Background(ui.Transparent).Children(func() {
+				entry := ui.SidebarItem(c, "settings", iconSettings, text(c, "设置")).
+					Height(34).Padding(0, 10).Radius(radiusMD).FontWeight(500)
+				if active {
+					entry.Background(p.navSelected).FontWeight(600)
+				}
+			})
 		}).Padding(8, 12).Background(ui.Transparent)
-		ui.Column(c).Padding(8, 20, 20, 20).Children(func() {
-			ui.Row(c).Gap(6).Children(func() {
-				ui.Box(c).Size(5, 5).Radius(3).Background(t.Success)
-				ui.Text(c, text(c, "本地服务已连接")).FontSize(11).TextColor(t.TextMuted)
+		ui.Column(c).Padding(8, 16, 16, 16).Children(func() {
+			dotColor := t.Success
+			label := text(c, "本地服务已连接")
+			if s.health.Code != "" && !s.health.Ready {
+				dotColor = t.Warning
+				label = text(c, "服务需要处理")
+			}
+			indicator := ui.ButtonBase(c.Key("service-indicator")).Padding(4, 6).Gap(6).Radius(radiusSM).
+				Label(label).Tooltip(s.api).OnClick(func() { s.page = "resources" })
+			if indicator.Hovered() {
+				indicator.Background(t.SurfaceHover)
+			}
+			indicator.Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(dotColor)
+				ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 	})
@@ -233,7 +216,7 @@ func (s *nativeUI) setAppearance(mode string) {
 	})
 }
 
-func (s *nativeUI) main(c *ui.Context) {
+func (s *nativeUI) main(c *ui.Context, p surfacePalette) {
 	t := c.Theme()
 	pane := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
 	pane.Children(func() {
@@ -241,13 +224,15 @@ func (s *nativeUI) main(c *ui.Context) {
 		if c.TitleBar().Height == 0 {
 			top = 12
 		}
-		body := ui.Column(c).Grow(1).MinHeight(0).Padding(24, 28, 24, 28).Gap(16).
-			Radius(12).Margin(top, 12, 12, 0).Background(t.Background).
-			Border(0.5, t.Border.Alpha(0.45))
+		body := ui.Column(c).Grow(1).MinHeight(0).Padding(22, 26, 22, 26).Gap(16).
+			Radius(radiusLG).Margin(top, 12, 8, 0).Background(t.Background).
+			Border(1, p.borderSubtle).
+			InsetShadow(0, 1, 0, 0, p.insetTop)
 		body.Children(func() {
-			if s.notice != "" && s.isError {
-				ui.Row(c).Shrink(0).Padding(10, 12).Gap(10).Radius(8).
-					Background(t.Danger.Alpha(0.06)).AlignItems(ui.Start).Children(func() {
+			if s.notice != "" && s.isError && !s.hasOpenModal() {
+				ui.Row(c).Shrink(0).Padding(10, 12).Gap(10).Radius(radiusMD).
+					Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.22)).
+					AlignItems(ui.Start).Children(func() {
 					ui.Icon(c, iconWarning).FontSize(16).TextColor(t.Danger)
 					ui.Text(c, s.notice).Grow(1).MinWidth(0).FontSize(12).TextColor(t.Danger).
 						MaxLines(3).Tooltip(s.notice).Selectable()
@@ -278,11 +263,24 @@ func (s *nativeUI) main(c *ui.Context) {
 			}
 		})
 		s.statusBar(c)
-		if s.notice != "" && !s.isError && time.Now().Before(s.noticeUntil) {
+		if s.busy && s.notice != "" && !s.isError {
 			ui.Overlay(c, func() {
-				toast := ui.Row(c).Absolute().Bottom(24).Right(28).Padding(9, 14).Gap(7).
-					Radius(10).Background(t.Surface).
-					Shadow(0, 3, 12, 0, ui.RGBA(0, 0, 0, 0.08)).Role(ui.RoleStatus)
+				toast := ui.Row(c).Absolute().Bottom(28).Right(28).Padding(9, 14).Gap(8).
+					Radius(10).Background(p.elevated).Border(1, t.Border).
+					Shadow(0, 6, 20, 0, p.shadowOuter).Role(ui.RoleStatus)
+				if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+					toast.Material(glass.Glass{})
+				}
+				toast.Children(func() {
+					ui.Spinner(c).Size(14, 14)
+					ui.Text(c, s.notice).FontSize(12)
+				})
+			})
+		} else if s.notice != "" && !s.isError && time.Now().Before(s.noticeUntil) {
+			ui.Overlay(c, func() {
+				toast := ui.Row(c).Absolute().Bottom(28).Right(28).Padding(9, 14).Gap(8).
+					Radius(10).Background(p.elevated).Border(1, t.Border).
+					Shadow(0, 6, 20, 0, p.shadowOuter).Role(ui.RoleStatus)
 				if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
 					toast.Material(glass.Glass{})
 				}
@@ -293,6 +291,14 @@ func (s *nativeUI) main(c *ui.Context) {
 			})
 		}
 	})
+}
+
+func (s *nativeUI) hasOpenModal() bool {
+	return s.showJobForm || s.editingMount || s.showRemoteForm || s.handoffUI.open ||
+		s.showStorageDetails || s.showAbout || s.showLicenses || s.commandOpen ||
+		s.workflowUI.editorOpen || s.workflowUI.report != nil ||
+		s.automationUI.open || s.cacheUI.open || s.cacheUI.offlineOpen ||
+		s.filesUI.actionOpen || s.filesUI.previewOpen || s.browserUI.open
 }
 
 func appearanceLabel(mode string) string {

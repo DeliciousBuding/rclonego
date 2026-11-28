@@ -111,7 +111,11 @@ func (s *nativeUI) storageDetails(c *ui.Context) {
 	ui.Text(c, quotaSummary(c, state.quota)).FontSize(13).FontWeight(500)
 	occupied := quotaOccupied(state.quota)
 	if state.quota.Total != nil && *state.quota.Total > 0 && occupied != nil {
-		ui.Progress(c, progressValue(*occupied, *state.quota.Total)).Height(4).Radius(2).Label(text(c, "账户空间占用"))
+		total := float64(*state.quota.Total)
+		ui.Meter(c, float64(*occupied), 0, total, &ui.MeterLevels{
+			Warning:  0.8 * total,
+			Critical: 0.95 * total,
+		}).Height(6).Label(text(c, "账户空间占用"))
 	}
 	ui.Row(c).Gap(22).Wrap().Children(func() {
 		for _, item := range []struct {

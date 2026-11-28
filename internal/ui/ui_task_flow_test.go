@@ -106,10 +106,33 @@ func TestSyncFooterRequiresPreviewAndExplicitDeletionPermission(t *testing.T) {
 	model.beginJobForm(&core.Job{
 		ID: "synthetic", Name: "Example", Operation: "sync", Source: "/synthetic/source",
 		Destination: "example:archive", Transfers: 2, Checkers: 4, ChunkSize: "16M", BufferSize: "8M",
+		AllowDelete: true, MaxDelete: 100,
 	})
 	tester.Frame()
 	if control, found := tester.Access("Save parameters"); !found || control.Disabled {
 		t.Fatal("Editing queued sync parameters unexpectedly required another preview")
+	}
+	if control, found := tester.Access("Allow deletion of extra destination files"); !found || !control.Disabled {
+		t.Fatal("Editing queued sync allowed changing delete permission without a new preview")
+	}
+}
+
+func TestSwitchingFromCopyWorkflowToCheckQueuesOnlyCheck(t *testing.T) {
+	app := testApp(t)
+	model := New(app, "")
+	model.beginJobForm(nil)
+	model.jobName, model.jobSource, model.jobDestination = "Verify only", t.TempDir(), "example:archive"
+	model.jobWorkflow = true
+	tester := ui.NewTester(model.view, 900, 740)
+	tester.SetLocale("en")
+	if err := tester.Click("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("Verify"); err != nil {
+		t.Fatal(err)
+	}
+	if model.jobWorkflow || model.jobOperation != "check" {
+		t.Fatalf("switching to verify kept copy workflow flag: op=%q workflow=%v", model.jobOperation, model.jobWorkflow)
 	}
 }
 

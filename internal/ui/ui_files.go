@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DeliciousBuding/rclonego/internal/core"
+	"github.com/DeliciousBuding/rclonego/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -91,6 +92,7 @@ func (s *nativeUI) loadFiles(value string, offset int) {
 	f.generation++
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	f.cancel, f.path, f.offset, f.loading, f.err = cancel, value, offset, true, nil
+	f.result = core.BrowseResult{}
 	f.refreshedAt = time.Now()
 	f.readDetailsOpen = false
 	generation := f.generation
@@ -200,7 +202,7 @@ func (s *nativeUI) filesPage(c *ui.Context) {
 			iconButton(c.Key("refresh-directory"), iconRefresh, "刷新目录").Disabled(f.loading).OnClick(func() { s.loadFiles(f.path, f.offset) })
 			iconButton(c.Key("new-folder"), iconPlus, "新建文件夹").Disabled(f.loading || f.err != nil || f.result.Path == "").
 				OnClick(func() { s.beginFileAction("mkdir", core.DirectoryEntry{Path: f.result.Path, IsDir: true}) })
-			iconButton(c.Key("folder-info"), iconInfo, "统计目录大小").Disabled(f.loading || f.usageBusy || f.result.Path == "").OnClick(s.fileDirectoryUsage)
+			iconButton(c.Key("folder-info"), iconInfo, "统计目录大小").Disabled(f.loading || f.err != nil || f.usageBusy || f.result.Path == "").OnClick(s.fileDirectoryUsage)
 		})
 		if f.loading {
 			ui.Row(c).Shrink(0).Gap(8).Children(func() {
@@ -214,38 +216,46 @@ func (s *nativeUI) filesPage(c *ui.Context) {
 		}
 		s.fileOperationFeedback(c)
 		entries := browserEntries(f.result.Entries, f.query, f.order)
-		ui.Row(c).Shrink(0).Padding(0, 10).Gap(10).Children(func() {
+		selectedEntries := workspaceSelection(entries, &f.selection, f.selected)
+		ui.Row(c).Shrink(0).Padding(0, 6).Gap(10).Children(func() {
 			ui.Text(c, text(c, "名称")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, text(c, "大小")).Width(75).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, text(c, "大小")).Width(84).FontSize(11).TextColor(t.TextMuted).TextAlign(ui.End)
 			ui.Text(c, text(c, "修改时间")).Width(145).FontSize(11).TextColor(t.TextMuted)
 		})
 		f.list.Selected, f.list.Selection = &f.selected, &f.selection
+		f.list.RoundRows = true
 		f.list.Key = func(i int) any { return entries[i].Path }
 		f.list.Label = func(i int) string { return entries[i].Name }
 		list := ui.List(c.Key("files-list"), &f.list, len(entries), func(i int) {
 			entry := entries[i]
+			selected := f.selection.Has(entry.Path)
 			color := t.TextMuted
-			if f.selection.Has(entry.Path) {
+			iconColor := t.TextMuted
+			if entry.IsDir {
+				iconColor = t.Accent
+			}
+			if selected {
 				color = t.AccentText
+				iconColor = t.AccentText
 			}
 			ui.Row(c).MinWidth(0).Height(28).Padding(0, 6).Gap(10).
-				ContextMenu(func(m *ui.Menu) { s.fileContext(c, m, entry) }).Children(func() {
+				ContextMenu(func(m *ui.Menu) { s.fileContext(c, m, entry, selectedEntries) }).Children(func() {
 				icon := iconFile
 				if entry.IsDir {
 					icon = iconFolder
 				}
-				ui.Icon(c, icon).FontSize(17).TextColor(color)
+				ui.Icon(c, icon).FontSize(17).TextColor(iconColor)
 				ui.Text(c, entry.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(entry.Name)
 				size := formatBytes(entry.Size)
 				if entry.IsDir {
 					size = "—"
 				}
-				ui.Text(c, size).Width(75).FontSize(11).TextColor(color)
+				numericText(c, size).Width(84).FontSize(11).TextColor(color).TextAlign(ui.End)
 				modified := "—"
 				if entry.ModTime != nil {
 					modified = dateTime(c, *entry.ModTime)
 				}
-				ui.Text(c, modified).Width(145).FontSize(11).SingleLine().TextColor(color).Tooltip(modified)
+				numericText(c, modified).Width(145).FontSize(11).SingleLine().TextColor(color).Tooltip(modified)
 			})
 		}).Grow(1).MinHeight(32).MinWidth(0).Disabled(f.loading || f.err != nil).Label(text(c, "文件列表"))
 		if list.FileDragOver() {
@@ -254,25 +264,33 @@ func (s *nativeUI) filesPage(c *ui.Context) {
 		if paths := list.DroppedFiles(); len(paths) > 0 && !f.loading && f.err == nil {
 			s.queueUploads(paths, f.result.Path)
 		}
-		if entry := selectedBrowserEntry(entries, f.selected); entry != nil {
+		if len(selectedEntries) > 0 {
+			if list.Shortcut(ui.Cmd, ui.KeyC) {
+				paths := make([]string, 0, len(selectedEntries))
+				for _, item := range selectedEntries {
+					paths = append(paths, item.Path)
+				}
+				c.WriteClipboard(strings.Join(paths, "\n"))
+				s.showToast(text(c, "复制路径") + locales.CompletedSuffix())
+			}
+		}
+		if len(selectedEntries) == 1 {
+			entry := selectedEntries[0]
 			if list.Submitted() {
 				if entry.IsDir {
 					s.navigateFiles(entry.Path, true)
 				} else {
-					s.previewFile(*entry)
+					s.previewFile(entry)
 				}
 			}
-			if list.Shortcut(ui.Cmd, ui.KeyC) {
-				c.WriteClipboard(entry.Path)
-			}
 			if list.Shortcut(0, ui.KeyF2) {
-				s.beginFileAction("rename", *entry)
+				s.beginFileAction("rename", entry)
 			}
 			if list.Shortcut(0, ui.KeyDelete) {
-				s.beginFileAction("delete", *entry)
+				s.beginFileAction("delete", entry)
 			}
 			if list.Shortcut(0, ui.KeySpace) && !entry.IsDir {
-				s.previewFile(*entry)
+				s.previewFile(entry)
 			}
 		}
 		if list.Shortcut(0, ui.KeyBackspace) && f.result.Parent != "" {
@@ -324,8 +342,20 @@ func (s *nativeUI) fileDirectoryUsage() {
 
 var lineIconBack = lineIcon(`<path d="m14 6-6 6 6 6"/>`)
 
-func (s *nativeUI) fileContext(c *ui.Context, m *ui.Menu, entry core.DirectoryEntry) {
-	if m.Item(text(c, "打开")).Chosen() {
+func (s *nativeUI) fileContext(c *ui.Context, m *ui.Menu, entry core.DirectoryEntry, selected []core.DirectoryEntry) {
+	targets := []core.DirectoryEntry{entry}
+	inSelection := false
+	for _, item := range selected {
+		if item.Path == entry.Path {
+			inSelection = true
+			break
+		}
+	}
+	if inSelection && len(selected) > 1 {
+		targets = selected
+	}
+	multi := len(targets) > 1
+	if m.Item(text(c, "打开")).Disabled(multi).Chosen() {
 		if entry.IsDir {
 			s.navigateFiles(entry.Path, true)
 		} else {
@@ -333,15 +363,20 @@ func (s *nativeUI) fileContext(c *ui.Context, m *ui.Menu, entry core.DirectoryEn
 		}
 	}
 	if m.Item(text(c, "下载…")).Chosen() {
-		s.downloadEntries([]core.DirectoryEntry{entry})
+		s.downloadEntries(targets)
 	}
 	if m.Item(text(c, "复制到…")).Chosen() {
-		s.beginFileCopy([]core.DirectoryEntry{entry})
+		s.beginFileCopy(targets)
 	}
 	if m.Item(text(c, "复制路径")).Chosen() {
-		c.WriteClipboard(entry.Path)
+		paths := make([]string, 0, len(targets))
+		for _, item := range targets {
+			paths = append(paths, item.Path)
+		}
+		c.WriteClipboard(strings.Join(paths, "\n"))
+		s.showToast(text(c, "复制路径") + locales.CompletedSuffix())
 	}
-	if m.Item(text(c, "在文件管理器中打开")).Disabled(!filepath.IsAbs(entry.Path)).Chosen() {
+	if m.Item(text(c, "在文件管理器中打开")).Disabled(multi || !filepath.IsAbs(entry.Path)).Chosen() {
 		if entry.IsDir {
 			if err := mygo.Shell.OpenPath(entry.Path); err != nil {
 				s.setError(err)
@@ -351,10 +386,10 @@ func (s *nativeUI) fileContext(c *ui.Context, m *ui.Menu, entry core.DirectoryEn
 		}
 	}
 	m.Separator()
-	if m.Item(text(c, "重命名…")).Chosen() {
+	if m.Item(text(c, "重命名…")).Disabled(multi).Chosen() {
 		s.beginFileAction("rename", entry)
 	}
-	if m.Item(text(c, "删除…")).Chosen() {
+	if m.Item(text(c, "删除…")).Danger().Disabled(multi).Chosen() {
 		s.beginFileAction("delete", entry)
 	}
 }

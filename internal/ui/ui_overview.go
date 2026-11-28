@@ -78,9 +78,9 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 				case s.activity.Stats.FatalError:
 					label, color = "上传失败", t.Danger
 				case active != nil && len(active.CheckingFiles) > 0:
-					label, color = "正在比对", t.Warning
+					label, color = "正在比对", t.Accent
 				case len(s.activity.Stats.Transferring) > 0:
-					label, color = "正在上传", t.Success
+					label, color = "正在上传", t.Accent
 				default:
 					label = "等待传输"
 				}
@@ -92,12 +92,35 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 				}
 				if s.version == "" {
 					label = "引擎未就绪"
+					color = t.Warning
 				}
 			}
 			statusDot(c, label, color)
+			if active != nil {
+				iconButton(c.Key("overview-active-details"), iconArrow, "查看活动任务详情").OnClick(func() {
+					s.page = "queue"
+					s.loadLog(active.ID)
+				})
+			}
 		})
 		if !s.activity.Available || s.activity.Stats == nil {
-			emptyState(c, iconQueue, "暂无活动传输", "任务开始后，这里会显示真实进度和速度。")
+			if s.version == "" && !s.lastUpdated.IsZero() {
+				emptyState(c, iconEngine, "引擎未就绪", "打开设置下载推荐版本，或选择本机已安装的 rclone 引擎。", func() {
+					actionButton(c.Key("overview-setup-engine"), iconSettings, "管理引擎", true).OnClick(func() {
+						s.page, s.showEngineSettings = "settings", true
+					})
+				})
+			} else if len(s.remotes) == 0 && !s.lastUpdated.IsZero() {
+				emptyState(c, iconRemotes, "暂无活动传输", "添加云端账户或直接创建本机传输任务。", func() {
+					actionButton(c.Key("overview-add-account"), iconPlus, "添加账户…", true).OnClick(func() { s.page = "remotes" })
+					actionButton(c.Key("overview-new-job"), iconQueue, "新建任务…", false).OnClick(func() { s.beginJobForm(nil) })
+				})
+			} else {
+				emptyState(c, iconQueue, "暂无活动传输", "任务开始后，这里会显示真实进度和速度。", func() {
+					actionButton(c.Key("overview-new-job"), iconPlus, "新建任务…", false).OnClick(func() { s.beginJobForm(nil) })
+					actionButton(c.Key("overview-open-files"), iconFolder, "浏览文件", false).OnClick(func() { s.page = "files" })
+				})
+			}
 			return
 		}
 		st := s.activity.Stats
@@ -113,7 +136,7 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 					if progress >= 0 {
 						pct = fmt.Sprintf("%.1f", progress*100)
 					}
-					ui.Text(c, pct).FontSize(38).FontWeight(400)
+					numericText(c, pct).FontSize(36).FontWeight(500).LetterSpacing(-0.8)
 					ui.Text(c, "%").FontSize(17).TextColor(t.TextMuted)
 					ui.Spacer(c)
 					caption := "当前阶段"
@@ -127,19 +150,19 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 				if workflow {
 					progressText = formatBytes(doneBytes) + " / " + formatBytes(totalBytes)
 				}
-				ui.Text(c, progressText).
+				numericText(c, progressText).
 					FontSize(12).TextColor(t.TextMuted)
 				if workflow {
 					caption := fmt.Sprintf(text(c, "当前阶段 %s / %s · 第 %d / %d 步"), formatBytes(st.Bytes), formatBytes(st.TotalBytes), active.WorkflowStep, active.WorkflowSize)
 					if st.TotalBytes > 0 {
 						caption += fmt.Sprintf(" · %.1f%%", 100*progressValue(st.Bytes, st.TotalBytes))
 					}
-					ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).MaxLines(2).Tooltip(caption)
+					numericText(c, caption).FontSize(11).TextColor(t.TextMuted).MaxLines(2).Tooltip(caption)
 				}
 			})
 			ui.Column(c).Grow(1).Basis(0).Gap(10).Children(func() {
 				ui.Row(c).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, fmt.Sprintf("%.2f", st.Speed/1024/1024)).FontSize(26).FontWeight(400)
+					numericText(c, fmt.Sprintf("%.2f", st.Speed/1024/1024)).FontSize(24).FontWeight(500).LetterSpacing(-0.4)
 					ui.Text(c, " MiB/s").FontSize(12).TextColor(t.TextMuted)
 					ui.Spacer(c)
 					ui.Text(c, text(c, "传输速度")).FontSize(11).TextColor(t.TextMuted)
@@ -152,20 +175,20 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 						caption = text(c, "最近 3 分钟")
 					}
 				}
-				ui.Text(c, caption).FontSize(10).TextColor(t.TextMuted)
+				ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted)
 			})
 		})
 		ui.Row(c).Gap(24).Wrap().Children(func() {
-			ui.Text(c, fmt.Sprintf(text(c, "已传 %d / %d 个文件"), st.Transfers, st.TotalTransfers)).
+			numericText(c, fmt.Sprintf(text(c, "已传 %d / %d 个文件"), st.Transfers, st.TotalTransfers)).
 				FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, fmt.Sprintf(text(c, "%d 个文件正在上传"), len(st.Transferring))).
+			numericText(c, fmt.Sprintf(text(c, "%d 个文件正在上传"), len(st.Transferring))).
 				FontSize(12).TextColor(t.TextMuted)
 			if st.TotalChecks > 0 {
 				caption := "正在比对 %d / %d 个文件"
 				if active != nil && active.Operation == "check" {
 					caption = "已校验 %d / %d 个文件"
 				}
-				ui.Text(c, fmt.Sprintf(text(c, caption), st.Checks, st.TotalChecks)).
+				numericText(c, fmt.Sprintf(text(c, caption), st.Checks, st.TotalChecks)).
 					FontSize(12).TextColor(t.TextMuted)
 			}
 			eta := st.ETA
@@ -173,10 +196,14 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 				eta = float64(st.TotalBytes-st.Bytes) / st.Speed
 			}
 			if eta > 0 {
-				ui.Text(c, text(c, "当前阶段约剩 ")+durationText(c, eta)).FontSize(12).TextColor(t.TextMuted).
+				numericText(c, text(c, "当前阶段约剩 ")+durationText(c, eta)).FontSize(12).TextColor(t.TextMuted).
 					Tooltip(text(c, "按当前速度估算，不包含后续步骤与最终校验。"))
 			}
-			ui.Text(c, fmt.Sprintf(text(c, "%d 个错误"), st.Errors)).FontSize(12).TextColor(t.TextMuted)
+			errColor := t.TextMuted
+			if st.Errors > 0 {
+				errColor = t.Danger
+			}
+			numericText(c, fmt.Sprintf(text(c, "%d 个错误"), st.Errors)).FontSize(12).TextColor(errColor)
 		})
 	})
 }
@@ -262,17 +289,33 @@ func (s *nativeUI) activeMountCard(c *ui.Context) ui.Element {
 			return
 		}
 		for _, mount := range s.mounts {
-			ui.Row(c).Padding(10, 0).Gap(10).BorderWidth(0, 0, 0.5, 0).
-				BorderColor(c.Theme().Border).Children(func() {
-				s.storageIcon(c, mount.Remote, iconMounts, 18)
-				ui.Text(c, mount.Drive).Width(28).FontWeight(500)
-				name := mount.Name
-				if name == mount.Drive && mount.Remote != "" {
-					name = mount.Remote
+			m := mount
+			row := ui.ButtonBase(c.Key("ov-mount-"+m.ID)).FillWidth().Padding(10, 6).Gap(10).Radius(radiusMD).
+				BorderWidth(0, 0, 0.5, 0).BorderColor(c.Theme().Border).
+				Label(m.Name).OnClick(func() {
+				if m.DriveAvailable {
+					s.openFiles(mountBrowsePath(m))
+				} else {
+					s.page = "mounts"
+				}
+			})
+			if row.Hovered() {
+				row.Background(c.Theme().SurfaceHover)
+			}
+			row.Children(func() {
+				s.storageIcon(c, m.Remote, iconMounts, 18)
+				driveLabel := m.Drive
+				if !strings.HasSuffix(driveLabel, ":") {
+					driveLabel = text(c, "目录")
+				}
+				ui.Text(c, driveLabel).Width(36).FontWeight(500).SingleLine().Tooltip(m.Drive)
+				name := m.Name
+				if name == m.Drive && m.Remote != "" {
+					name = m.Remote
 				}
 				ui.Text(c, name).Grow(1).MinWidth(0).SingleLine().Tooltip(name)
 				label, color := "未挂载", c.Theme().TextMuted
-				if mount.Running {
+				if m.Running {
 					label, color = "已挂载", c.Theme().Success
 				}
 				statusDot(c, label, color)
@@ -296,18 +339,27 @@ func (s *nativeUI) recentJobCard(c *ui.Context) ui.Element {
 			if i >= 4 {
 				break
 			}
-			ui.Row(c).Padding(10, 0).Gap(10).BorderWidth(0, 0, 0.5, 0).
-				BorderColor(c.Theme().Border).Children(func() {
-				if kind := s.providerForPaths(job.Destination, job.Source); kind != "" {
+			j := job
+			row := ui.ButtonBase(c.Key("ov-job-"+j.ID)).FillWidth().Padding(10, 6).Gap(10).Radius(radiusMD).
+				BorderWidth(0, 0, 0.5, 0).BorderColor(c.Theme().Border).
+				Label(j.Name).OnClick(func() {
+				s.page = "queue"
+				s.loadLog(j.ID)
+			})
+			if row.Hovered() {
+				row.Background(c.Theme().SurfaceHover)
+			}
+			row.Children(func() {
+				if kind := s.providerForPaths(j.Destination, j.Source); kind != "" {
 					remoteLogo(c, kind, 18)
 				} else {
 					ui.Icon(c, iconFile).FontSize(18).TextColor(c.Theme().TextMuted)
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, job.Name).SingleLine()
-					ui.Text(c, text(c, operationLabel(job.Operation))).FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, j.Name).SingleLine().Tooltip(j.Name)
+					ui.Text(c, text(c, operationLabel(j.Operation))).FontSize(11).TextColor(c.Theme().TextMuted)
 				})
-				statusDot(c, statusLabel(job.Status), statusColor(c, job.Status))
+				statusDot(c, statusLabel(j.Status), statusColor(c, j.Status))
 			})
 		}
 	})
@@ -316,7 +368,7 @@ func (s *nativeUI) recentJobCard(c *ui.Context) ui.Element {
 func (s *nativeUI) metric(c *ui.Context, label, value string) {
 	ui.Column(c).Gap(4).Children(func() {
 		ui.Text(c, text(c, label)).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).FontSize(17).FontWeight(500)
+		numericText(c, value).FontSize(17).FontWeight(500)
 	})
 }
 

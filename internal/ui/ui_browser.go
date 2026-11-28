@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DeliciousBuding/rclonego/internal/core"
+	"github.com/DeliciousBuding/rclonego/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,8 +112,8 @@ func (s *nativeUI) browserOverlay(c *ui.Context) {
 	b := &s.browserUI
 	ui.DialogBase(c.Key("directory-browser"), &b.open, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(580).MaxWidthPercent(90).MaxHeightPercent(88).Padding(18).Gap(8).Radius(16).Background(t.Background)
+		styleDialogSurface(c, backdrop, panel, 580)
+		panel.Padding(18).Gap(8)
 		ui.Row(c).Shrink(0).Children(func() {
 			sectionHeading(c, "选择云端目录")
 			ui.Spacer(c)
@@ -177,6 +178,7 @@ func (s *nativeUI) browserOverlay(c *ui.Context) {
 			}
 			if list.Shortcut(ui.Cmd, ui.KeyC) {
 				c.WriteClipboard(selected.Path)
+				s.showToast(text(c, "复制路径") + locales.CompletedSuffix())
 			}
 		}
 		if list.Shortcut(0, ui.KeyBackspace) && b.result.Parent != "" {

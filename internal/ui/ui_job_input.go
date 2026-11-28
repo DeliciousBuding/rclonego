@@ -31,7 +31,7 @@ func (s *nativeUI) editedJob() (core.JobCreateRequest, *jobInputIssue) {
 			return request, &jobInputIssue{required.field, required.message}
 		}
 	}
-	if request.Source == request.Destination {
+	if s.editingJobID == "" && request.Source == request.Destination {
 		return request, &jobInputIssue{"destination", "源目录和目标目录不能相同"}
 	}
 	transfers, err := strconv.Atoi(s.jobTransfers)

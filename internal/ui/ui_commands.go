@@ -25,9 +25,22 @@ func commandMatches(label, query, language string) bool {
 }
 
 func (s *nativeUI) commands() []desktopCommand {
+	queueLabel, queueIcon := "暂停队列", iconPause
+	nextPaused := true
+	if s.paused {
+		queueLabel, queueIcon = "继续队列", iconPlay
+		nextPaused = false
+	}
 	result := []desktopCommand{
 		{"新建任务", iconPlus, func() { s.beginJobForm(nil) }},
 		{"新建工作流", iconWorkflow, func() { s.beginWorkflowEditor(core.WorkflowDefinition{}, false) }},
+		{queueLabel, queueIcon, func() {
+			paused := nextPaused
+			s.run(locales.Text("更新队列"), func() error { return s.app.SetPaused(paused) })
+		}},
+		{"添加映射…", iconMounts, func() { s.page = "mounts"; s.beginMountEdit(core.MountConfig{}) }},
+		{"添加自动任务…", iconSchedule, func() { s.page = "automations"; s.beginAutomation(core.Automation{}) }},
+		{"管理引擎", iconEngine, func() { s.page, s.showEngineSettings = "settings", true }},
 	}
 	for _, page := range []struct {
 		id, label string
@@ -49,9 +62,8 @@ func (s *nativeUI) commands() []desktopCommand {
 func (s *nativeUI) commandPalette(c *ui.Context) {
 	ui.DialogBase(c.Key("command-palette"), &s.commandOpen, func(backdrop, panel ui.Element) {
 		t := c.Theme()
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(480).MaxWidthPercent(90).MaxHeightPercent(80).Padding(16).Gap(8).
-			Radius(16).Background(t.Background).Shadow(0, 12, 36, 0, t.Text.Alpha(0.12))
+		styleDialogSurface(c, backdrop, panel, 480)
+		panel.MaxHeightPercent(80).Padding(16).Gap(8)
 		search := ui.SearchField(c.Key("command-search"), &s.commandQuery).AutoFocus().Placeholder(text(c, "搜索页面与操作…")).Label(text(c, "搜索命令")).
 			OnChange(func() { s.commandIndex = 0 })
 		var matches []desktopCommand
@@ -75,18 +87,25 @@ func (s *nativeUI) commandPalette(c *ui.Context) {
 		if search.Submitted() || c.Shortcut(0, ui.KeyEnter) {
 			activate(matches[s.commandIndex])
 		}
-		contentScroll(c).MaxHeight(360).Gap(4).Children(func() {
+		contentScroll(c).MaxHeight(360).Gap(2).Children(func() {
 			for i, command := range matches {
-				button := ui.Button(c.Key(command.label), "").Height(36).Padding(6, 10).Gap(10).Label(text(c, command.label)).
+				button := ui.ButtonBase(c.Key(command.label)).FillWidth().Height(34).Padding(0, 10).Gap(10).Radius(radiusMD).
+					Role(ui.RoleButton).Label(text(c, command.label)).
 					OnClick(func() { activate(command) })
 				if i == s.commandIndex {
-					button.Background(t.Accent.Alpha(0.1))
+					button.Background(paletteFor(t).navSelected)
+				} else if button.Hovered() {
+					button.Background(t.SurfaceHover)
 				}
 				button.Children(func() {
-					ui.Icon(c, command.icon).FontSize(17).TextColor(t.Accent)
-					ui.Text(c, text(c, command.label)).Grow(1).MinWidth(0).SingleLine()
+					iconColor := t.TextMuted
 					if i == s.commandIndex {
-						ui.Text(c, "↵").TextColor(t.TextMuted)
+						iconColor = t.Accent
+					}
+					ui.Icon(c, command.icon).FontSize(16).TextColor(iconColor)
+					ui.Text(c, text(c, command.label)).Grow(1).MinWidth(0).FontSize(13).SingleLine()
+					if i == s.commandIndex {
+						ui.Text(c, "↵").FontSize(11).TextColor(t.TextMuted)
 					}
 				})
 			}

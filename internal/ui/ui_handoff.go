@@ -33,17 +33,20 @@ func (s *nativeUI) beginHandoffForm() {
 }
 
 func (s *nativeUI) handoffPreferences(c *ui.Context) {
-	ui.Column(c).Gap(9).Children(func() {
-		sectionHeading(c, "旧客户端接管")
-		ui.Text(c, text(c, "预览并导入旧任务；当前上传完成后，由本客户端继续后续步骤。")).
-			FontSize(12).TextColor(c.Theme().TextMuted).MaxLines(2)
-		if s.handoff != nil {
+	if s.handoff != nil {
+		ui.Column(c).Gap(9).Children(func() {
+			sectionHeading(c, "旧客户端接管")
 			s.handoffStatus(c)
-			return
-		}
-		actionButton(c.Key("import-legacy"), iconDownload, "导入旧客户端…", false).
-			Disabled(s.busy).OnClick(s.beginHandoffForm)
-	})
+		})
+		return
+	}
+	settingsPreferenceRow(c.Key("handoff-preferences"), text(c, "旧客户端接管"),
+		text(c, "预览并导入旧任务；当前上传完成后，由本客户端继续后续步骤。"), func() {
+			ui.Row(c).Justify(ui.End).Children(func() {
+				actionButton(c.Key("import-legacy"), iconDownload, "导入旧客户端…", false).
+					Disabled(s.busy).OnClick(s.beginHandoffForm)
+			})
+		})
 }
 
 func (s *nativeUI) handoffStatus(c *ui.Context) {

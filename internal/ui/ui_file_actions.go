@@ -2,11 +2,11 @@ package desktop
 
 import (
 	"context"
+
 	"github.com/DeliciousBuding/rclonego/internal/core"
 	"github.com/DeliciousBuding/rclonego/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"time"
 )
 
 func (s *nativeUI) chooseFileLocation() {
@@ -154,9 +154,8 @@ func (s *nativeUI) fileOverlays(c *ui.Context) {
 	f, t := &s.filesUI, c.Theme()
 	s.fileOperationDetails(c)
 	ui.DialogBase(c.Key("file-action"), &f.actionOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(420).MaxWidthPercent(90).Padding(20).Gap(12).Radius(14).Background(t.Background)
-		panel.Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, ExitDuration: 80 * time.Millisecond, Enter: &ui.Motion{Y: 4, Opacity: 0}})
+		styleDialogSurface(c, backdrop, panel, 420)
+		panel.Padding(20).Gap(12)
 		title := "新建文件夹"
 		if f.action == "rename" {
 			title = "重命名"
@@ -192,14 +191,18 @@ func (s *nativeUI) fileOverlays(c *ui.Context) {
 			label := "加入队列"
 			if f.action == "delete" {
 				label = "确认删除"
+				dangerTheme := dangerButtonTheme(t)
+				ui.Themed(c, &dangerTheme).Children(func() {
+					ui.PrimaryButton(c.Key("confirm"), text(c, label)).Disabled(s.busy).OnClick(s.submitFileAction)
+				})
+				return
 			}
 			ui.PrimaryButton(c.Key("confirm"), text(c, label)).Disabled(s.busy).OnClick(s.submitFileAction)
 		})
 	})
 	ui.DialogBase(c.Key("file-preview"), &f.previewOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(t.Text.Alpha(0.12))
-		panel.Width(700).MaxWidthPercent(92).MaxHeightPercent(88).Padding(20).Gap(12).Radius(14).Background(t.Background)
-		panel.Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, ExitDuration: 80 * time.Millisecond, Enter: &ui.Motion{Y: 4, Opacity: 0}})
+		styleDialogSurface(c, backdrop, panel, 700)
+		panel.MaxWidthPercent(92).Padding(20).Gap(12)
 		ui.Row(c).Shrink(0).Gap(8).Children(func() {
 			ui.Text(c, core.FileBaseName(f.preview.Path)).Grow(1).MinWidth(0).SingleLine().FontSize(15).FontWeight(600)
 			iconButton(c.Key("close"), iconClose, "关闭预览").OnClick(func() { f.previewOpen = false })

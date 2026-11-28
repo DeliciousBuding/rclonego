@@ -103,7 +103,13 @@ type nativeUI struct {
 	editingJobID        string
 	jobWorkflow         bool
 	jobProof            string
-	saveDefinition      bool
+	previewCancel       context.CancelFunc
+	previewGeneration   uint64
+	previewBusy         bool
+	toastTimer          *time.Timer
+	powerMu             sync.Mutex
+	awakeRelease        func()
+	runningRelease      func()
 	workflows           []core.WorkflowDefinition
 	runs                []core.Run
 	runReport           string
@@ -149,7 +155,6 @@ func New(app *core.App, api string) *nativeUI {
 	model := &nativeUI{
 		app: app, page: "overview", api: api, newRemoteType: "drive", appearance: state.Appearance,
 		appearanceChoice: appearanceLabel(state.Appearance),
-		languageOverride: savedLanguagePreference(app.DataDirectory()),
 		jobOperation:     "copy", jobOperationChoice: "复制", remoteTypeChoice: "Google Drive",
 		jobTransfers: itoa(defaults.Transfers), jobCheckers: itoa(defaults.Checkers), jobChunk: defaults.ChunkSize, jobBuffer: defaults.BufferSize,
 		jobCPU: itoa(defaults.CPUParallelism), defaults: defaults,
@@ -203,12 +208,25 @@ func (s *nativeUI) StartPolling(ctx context.Context) {
 			case <-ticker.C:
 				tick++
 				if !s.shouldPoll(tick) {
+					s.syncBackgroundPower()
 					continue
 				}
 				s.refresh(ctx, tick%4 == 0)
 			}
 		}
 	}()
+}
+
+func (s *nativeUI) syncBackgroundPower() {
+	state := s.app.Snapshot()
+	runtime := s.app.RuntimeSnapshot()
+	activity := core.CurrentActivity(state, runtime)
+	active := activity.Available && activity.Stats != nil && (activity.Stats.Speed > 0 || len(activity.Stats.Transferring) > 0 || len(activity.Stats.Checking) > 0)
+	for _, job := range state.Jobs {
+		active = active || job.Status == "running" || job.Status == "handoff"
+	}
+	s.pollActive.Store(active)
+	s.syncPowerBlockers(active)
 }
 
 func (s *nativeUI) refresh(ctx context.Context, includeRemoteState bool) {
@@ -275,6 +293,7 @@ func (s *nativeUI) refresh(ctx context.Context, includeRemoteState bool) {
 		s.health = runtime.Health
 		s.pruneTreeState()
 		s.lastUpdated = time.Now()
+		s.syncWindowProgressAndPower(active, state.QueuePaused, activity)
 		if activity.Available && activity.Stats != nil {
 			s.activitySpeeds = append(s.activitySpeeds, activity.Stats.Speed)
 			if len(s.activitySpeeds) > 60 {
@@ -322,6 +341,96 @@ func (s *nativeUI) run(label string, action func() error) {
 	s.runAfter(label, action, nil)
 }
 
+func (s *nativeUI) showToast(message string) {
+	s.isError = false
+	s.notice = message
+	s.noticeUntil = time.Now().Add(3500 * time.Millisecond)
+	if s.toastTimer != nil {
+		s.toastTimer.Stop()
+	}
+	s.toastTimer = time.AfterFunc(3600*time.Millisecond, s.invalidate)
+	s.invalidate()
+}
+
+func (s *nativeUI) cancelPreview() {
+	if s.previewCancel != nil {
+		s.previewCancel()
+		s.previewCancel = nil
+	}
+	s.previewGeneration++
+	s.previewBusy = false
+}
+
+func (s *nativeUI) releasePowerBlockers() {
+	s.powerMu.Lock()
+	defer s.powerMu.Unlock()
+	if s.awakeRelease != nil {
+		s.awakeRelease()
+		s.awakeRelease = nil
+	}
+	if s.runningRelease != nil {
+		s.runningRelease()
+		s.runningRelease = nil
+	}
+}
+
+func (s *nativeUI) syncPowerBlockers(active bool) {
+	s.powerMu.Lock()
+	defer s.powerMu.Unlock()
+	if active {
+		if s.awakeRelease == nil {
+			s.awakeRelease = mygo.Power.KeepAwake("RcloneGo transfer in progress", false)
+		}
+		if s.runningRelease == nil {
+			s.runningRelease = mygo.Power.KeepRunning("RcloneGo background transfer")
+		}
+		return
+	}
+	if s.awakeRelease != nil {
+		s.awakeRelease()
+		s.awakeRelease = nil
+	}
+	if s.runningRelease != nil {
+		s.runningRelease()
+		s.runningRelease = nil
+	}
+}
+
+func (s *nativeUI) syncWindowProgressAndPower(active, paused bool, activity core.ActivityStatus) {
+	s.syncPowerBlockers(active)
+	if s.win == nil {
+		return
+	}
+	var bar mygo.ProgressBar
+	if active {
+		if activity.Available && activity.Stats != nil {
+			switch {
+			case activity.Stats.FatalError:
+				bar = mygo.ProgressBar{State: mygo.ProgressError, Value: 1}
+			case paused:
+				bar = mygo.ProgressBar{State: mygo.ProgressPaused, Value: max(0, progressValue(activity.Stats.Bytes, activity.Stats.TotalBytes))}
+			default:
+				p := progressValue(activity.Stats.Bytes, activity.Stats.TotalBytes)
+				if p < 0 {
+					bar = mygo.ProgressBar{State: mygo.ProgressIndeterminate}
+				} else {
+					bar = mygo.ProgressBar{State: mygo.ProgressNormal, Value: p}
+				}
+			}
+		} else {
+			bar = mygo.ProgressBar{State: mygo.ProgressIndeterminate}
+		}
+	} else if paused {
+		for _, job := range s.jobs {
+			if job.Status == "pending" {
+				bar = mygo.ProgressBar{State: mygo.ProgressPaused, Value: 1}
+				break
+			}
+		}
+	}
+	s.win.SetProgressBar(bar)
+}
+
 func (s *nativeUI) runAfter(label string, action func() error, success func()) {
 	if s.busy {
 		return
@@ -335,8 +444,7 @@ func (s *nativeUI) runAfter(label string, action func() error, success func()) {
 			if err != nil {
 				s.isError, s.notice = true, err.Error()
 			} else {
-				s.isError, s.notice = false, label+locales.CompletedSuffix()
-				s.noticeUntil = time.Now().Add(4 * time.Second)
+				s.showToast(label + locales.CompletedSuffix())
 				if success != nil {
 					success()
 				}
@@ -396,7 +504,7 @@ func (s *nativeUI) mountRow(c *ui.Context, mount core.MountView) {
 					defer cancel()
 					return s.app.StopMount(ctx, cfg)
 				})
-			}).Disabled(s.busy || !s.app.OwnsMount(mount.ID))
+			}).Disabled(s.busy || !mount.Owned)
 		} else {
 			statusDot(c, "未挂载", t.TextMuted)
 			ui.Button(c.Key("start-"+mount.ID), text(c, "挂载")).Padding(6, 10).Tooltip(text(c, "挂载此盘符")).OnClick(func() {
@@ -419,14 +527,14 @@ func (s *nativeUI) mountRow(c *ui.Context, mount core.MountView) {
 			if m.Item(text(c, "编辑…")).Disabled(mount.External).Chosen() {
 				s.beginMountEdit(mount.MountConfig)
 			}
-			if m.Item(text(c, "查看缓存状态")).Disabled(!mount.Running || !s.app.OwnsMount(mount.ID)).Chosen() {
+			if m.Item(text(c, "查看缓存状态")).Disabled(!mount.Running || !mount.Owned).Chosen() {
 				s.inspectCache(mount.ID)
 			}
 			if m.Item(text(c, "保存离线副本")).Chosen() {
 				s.cacheUI.offlineOpen, s.cacheUI.source, s.cacheUI.name = true, mount.Remote, mount.Name+locales.OfflineCopySuffix()
 			}
 			m.Separator()
-			if m.Item(text(c, "删除此映射配置")).Disabled(mount.Running || mount.External).Chosen() {
+			if m.Item(text(c, "删除此映射配置")).Danger().Disabled(mount.Running || mount.External).Chosen() {
 				s.run(text(c, "删除映射"), func() error {
 					state := s.app.Snapshot()
 					mounts := make([]core.MountConfig, 0, len(state.Mounts))
@@ -467,19 +575,38 @@ func (s *nativeUI) addJob() {
 		return
 	}
 	if previewOnly || s.editingJobID == "" && request.Operation == "sync" && s.jobPreview.ID == "" {
-		var preview core.Preview
+		s.cancelPreview()
+		if s.win == nil {
+			return
+		}
 		previewKey := s.currentPreviewKey()
-		s.runAfter(locales.Text("预览更改"), func() error {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		s.previewCancel = cancel
+		s.previewBusy = true
+		s.previewGeneration++
+		generation := s.previewGeneration
+		s.isError, s.notice = false, ""
+		s.invalidate()
+		go func() {
 			defer cancel()
-			var err error
-			preview, err = s.app.PreviewJob(ctx, request)
-			return err
-		}, func() { s.jobPreview, s.jobPreviewKey = preview, previewKey })
+			preview, err := s.app.PreviewJob(ctx, request)
+			s.win.Update(func() {
+				if generation != s.previewGeneration || !s.showJobForm {
+					return
+				}
+				s.previewBusy = false
+				s.previewCancel = nil
+				if err != nil {
+					s.setError(err)
+					return
+				}
+				s.jobPreview, s.jobPreviewKey = preview, previewKey
+				s.showToast(locales.Text("预览更改") + locales.CompletedSuffix())
+			})
+		}()
 		return
 	}
-	editID, workflow, proof := s.editingJobID, s.jobWorkflow, s.jobProof
-	saveDefinition := s.saveDefinition
+	editID, workflow, proof := s.editingJobID, s.jobWorkflow && request.Operation == "copy", s.jobProof
 	s.runAfter(locales.Text("保存任务"), func() error {
 		settings := core.TransferSettings{Transfers: request.Transfers, Checkers: request.Checkers, ChunkSize: request.ChunkSize, BufferSize: request.BufferSize, CPUParallelism: *request.CPUParallelism, Bandwidth: request.Bandwidth}
 		if settings.Bandwidth == "off" {
@@ -487,11 +614,6 @@ func (s *nativeUI) addJob() {
 		}
 		if editID != "" {
 			return s.app.UpdateParameters(editID, core.JobUpdateRequest{Settings: settings, NotBefore: request.NotBefore})
-		}
-		if saveDefinition {
-			_, err := s.app.SaveWorkflow(core.WorkflowDefinition{Name: request.Name, Source: request.Source,
-				Destination: request.Destination, Settings: settings})
-			return err
 		}
 		if workflow {
 			key, err := core.RandomID()
@@ -506,15 +628,15 @@ func (s *nativeUI) addJob() {
 		}
 		_, err := s.app.AddJob(request)
 		return err
-	}, func() { s.showJobForm = false })
+	}, func() { s.cancelPreview(); s.showJobForm = false })
 }
 
 func (s *nativeUI) beginJobForm(job *core.Job) {
+	s.cancelPreview()
 	s.jobPreview, s.previewOnly = core.Preview{}, false
 	s.jobMaxDelete, s.jobPreviewKey = "10", ""
 	s.showJobForm, s.showJobAdvanced, s.jobWorkflow = true, false, false
 	s.jobAttempted, s.isError, s.notice = false, false, ""
-	s.saveDefinition = false
 	s.editingJobID, s.jobProof = "", ""
 	if job == nil {
 		d := s.app.Snapshot().Defaults
@@ -601,10 +723,12 @@ func statusColor(c *ui.Context, status string) ui.Color {
 	switch status {
 	case "completed":
 		return t.Success
+	case "running", "handoff":
+		return t.Accent
+	case "paused":
+		return t.Warning
 	case "failed", "interrupted":
 		return t.Danger
-	case "running":
-		return t.Warning
 	default:
 		return t.TextMuted
 	}
