@@ -12,9 +12,9 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Versions / 版本
-      description: RcloneGo version, rclone version, operating system and architecture
-      placeholder: RcloneGo alpha, rclone version, Windows/macOS/Linux, amd64/arm64
+      label: Versions and package / 版本与安装方式
+      description: RcloneGo version, package type (installer / ZIP / DEB / DMG), interface (GUI / CLI / API), rclone version, OS and arch
+      placeholder: RcloneGo 0.1.0-alpha.4 (Windows installer, GUI), rclone v1.76.0, Windows 11 amd64
     validations:
       required: true
   - type: textarea

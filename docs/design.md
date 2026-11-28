@@ -34,13 +34,15 @@ title bar and navigation. Inactive windows, high contrast and reduced transparen
 use a consistent opaque theme color. Transient messages use MyGo Glass over the
 content. A fine canvas border separates content.
 
-Light appearance uses a white canvas and white control surfaces. Dark
-appearance uses a near-black neutral canvas with charcoal control surfaces.
-Dark chrome stays charcoal instead of becoming a bright gray frame.
-Clear blue identifies interactions and progress; sidebar selection uses a
-translucent blue fill with readable text in both focused and unfocused states.
-Provider marks keep their official colors. Primary controls use white text in
-light appearance and dark text on the brighter blue in dark appearance.
+Light appearance uses a pure white canvas over a subtle cool-gray frame (`#F3F4F6`).
+Dark appearance places a lifted charcoal canvas (`#1C1C1F`) over a deeper frame
+(`#161618`), with distinct elevated surfaces (`#26262B`) for modal dialogs and
+overlays. Sidebar selection uses a neutral translucent fill with readable text in
+both focused and unfocused states, reserving clear blue for the active icon,
+progress indicators and primary actions. Provider marks keep their official colors.
+Primary controls use crisp white text in both light and dark appearance with WCAG AA
+contrast. Tabular figures (`tnum`) keep live percentages, speeds, byte counts and
+numeric columns aligned without jitter.
 The base is MyGo's matching light/dark theme, preserving its native scrollbar
 and inactive-control behavior. Text-heavy content stays opaque; transparency
 is concentrated in navigation and window chrome.

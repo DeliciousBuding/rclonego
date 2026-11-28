@@ -17,7 +17,9 @@ operating_system, architecture = args.platform.split("/")
 build = root / "build" / f"{operating_system}-{architecture}"
 prefix = f"rclonego-{version}-{operating_system}-{architecture}"
 dist = root / "dist" / prefix
-dist.mkdir(parents=True,exist_ok=True)
+if dist.exists():
+    shutil.rmtree(dist)
+dist.mkdir(parents=True)
 if operating_system == "windows":
     executable = dist / f"{prefix}.exe"
     shutil.copy2(build / "RcloneGo.exe", executable)
@@ -28,19 +30,31 @@ if operating_system == "windows":
     for installer in build.glob(f"{slug}-setup-{version}-{architecture}.exe"):
         shutil.copy2(installer, dist / installer.name)
 elif operating_system == "darwin":
-    # MyGo signs and prepares bundles on a macOS release runner. A .zip can
-    # still be prepared on a development host without claiming notarization.
-    with zipfile.ZipFile(dist / f"{prefix}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in (build / "RcloneGo.app").rglob("*"):
-            if path.is_file():
-                member = zipfile.ZipInfo(path.relative_to(build).as_posix())
-                member.create_system = 3
-                member.external_attr = (0o100755 if "MacOS" in path.parts else 0o100644) << 16
-                member.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(member, path.read_bytes())
-        archive.write(root / "LICENSE", "LICENSE")
-        archive.write(root / "NOTICE", "NOTICE")
-        archive.write(root / "docs/third-party.md", "docs/third-party.md")
+    # Preserve native bundle symlinks and code-signature metadata on macOS.
+    if shutil.which("ditto"):
+        staging = dist / ".bundle-stage"
+        staging.mkdir()
+        try:
+            subprocess.run(["ditto", str(build / "RcloneGo.app"), str(staging / "RcloneGo.app")], check=True)
+            for name in ["LICENSE", "NOTICE"]:
+                shutil.copy2(root / name, staging / name)
+            (staging / "docs").mkdir(exist_ok=True)
+            shutil.copy2(root / "docs/third-party.md", staging / "docs/third-party.md")
+            subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", str(staging), str(dist / f"{prefix}.zip")], check=True)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+    else:
+        with zipfile.ZipFile(dist / f"{prefix}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in (build / "RcloneGo.app").rglob("*"):
+                if path.is_file():
+                    member = zipfile.ZipInfo(path.relative_to(build).as_posix())
+                    member.create_system = 3
+                    member.external_attr = (0o100755 if "MacOS" in path.parts else 0o100644) << 16
+                    member.compress_type = zipfile.ZIP_DEFLATED
+                    archive.writestr(member, path.read_bytes())
+            archive.write(root / "LICENSE", "LICENSE")
+            archive.write(root / "NOTICE", "NOTICE")
+            archive.write(root / "docs/third-party.md", "docs/third-party.md")
     for image in build.glob(f"{slug}-{version}-{architecture}.dmg"):
         shutil.copy2(image, dist / image.name)
 else:
@@ -48,7 +62,7 @@ else:
     for pattern in [f"{slug}_{debian_version}_{architecture}.deb",
                     f"{slug}-{version}-linux-{architecture}.tar.gz"]:
         for path in build.glob(pattern):
-            name = f"{prefix}.deb" if path.suffix==".deb" else path.name
+            name = f"{prefix}.deb" if path.suffix == ".deb" else path.name
             shutil.copy2(path, dist / name)
 
 modules = []
@@ -63,12 +77,19 @@ while raw.strip():
 inventory = {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
              "metadata": {"component": {"type": "application", "name": "RcloneGo", "version": version}},
              "components": modules}
-module_dir=json.loads(subprocess.check_output(["go","mod","download","-json","github.com/egoist/mygo"],cwd=root))["Dir"]
-native=json.loads((Path(module_dir)/"plugins/sqlite/internal/sqlitecore/mygo-plugin.json").read_text())["libraries"][0]
-library=native["files"][f"{operating_system}-{architecture}"]
-modules.append({"type":"library","name":"MyGo SQLite runtime","version":"3.53.4",
-                "hashes":[{"alg":"SHA-256","content":library["sha256"]}],
-                "externalReferences":[{"type":"distribution","url":library["url"]}]})
+module_dir = json.loads(subprocess.check_output(["go", "mod", "download", "-json", "github.com/egoist/mygo"], cwd=root))["Dir"]
+native = json.loads((Path(module_dir) / "plugins/sqlite/internal/sqlitecore/mygo-plugin.json").read_text(encoding="utf-8"))["libraries"][0]
+library = native["files"][f"{operating_system}-{architecture}"]
+sqlite_version = native.get("version") or library.get("version")
+sqlite_component = {
+    "type": "library",
+    "name": "MyGo SQLite runtime",
+    "hashes": [{"alg": "SHA-256", "content": library["sha256"]}],
+    "externalReferences": [{"type": "distribution", "url": library["url"]}],
+}
+if sqlite_version:
+    sqlite_component["version"] = sqlite_version
+modules.append(sqlite_component)
 (dist / f"{prefix}.sbom.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
 files = sorted(path for path in dist.iterdir() if path.is_file() and path.name != "SHA256SUMS")
 (dist / "SHA256SUMS").write_text("".join(

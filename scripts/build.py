@@ -236,8 +236,5 @@ for target in targets:
         with (destination / name).open("rb") as stream:
             checksums.append(f"{hashlib.file_digest(stream, 'sha256').hexdigest()}  {name}\n")
     (destination / "SHA256SUMS").write_text("".join(checksums), encoding="utf-8")
-    subprocess.run(
-        [sys.executable, str(root / "scripts/check_artifacts.py"),
-         "--directory", str(destination), "--require-signed-updates"],
-        cwd=root, check=True,
-    )
+    # check_artifacts.py verifies the copied signed update directory immediately
+    # after package.py; build.py already verified the staged manifest above.

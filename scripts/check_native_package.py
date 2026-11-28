@@ -4,8 +4,11 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import tempfile
+import time
+import urllib.request
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--platform", required=True)
@@ -38,4 +41,45 @@ with tempfile.TemporaryDirectory(prefix="rclonego-package-check-") as profile:
         raise SystemExit("packaged executable is missing its embedded license notices")
     if not any(key.startswith("third_party/licenses/") and value for key, value in licenses.items()):
         raise SystemExit("packaged executable is missing third-party licenses")
-print(f"Native packaged CLI passed ({args.platform}, {version}).")
+    # Exercise SQLite initialization and local HTTP API startup via headless serve.
+    def verify_serve(binary_path, profile_dir):
+        serve_env = os.environ.copy()
+        serve_env["RCLONEGO_DATA"] = str(profile_dir)
+        process = subprocess.Popen(
+            [str(binary_path), "serve", "-data", str(profile_dir), "-api-listen", "127.0.0.1:0"],
+            env=serve_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **options,
+        )
+        try:
+            instance_file = Path(profile_dir) / "instance.json"
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    err = process.stderr.read() if process.stderr else ""
+                    raise SystemExit(f"packaged serve exited early ({process.returncode}): {err.strip()}")
+                if instance_file.is_file():
+                    info = json.loads(instance_file.read_text(encoding="utf-8"))
+                    with urllib.request.urlopen(info["api"] + "/api/v1/health", timeout=5) as resp:
+                        health = json.loads(resp.read().decode("utf-8"))
+                    if not health.get("ok") or not health.get("service", {}).get("ready"):
+                        raise SystemExit(f"packaged serve reported unhealthy state: {health}")
+                    return
+                time.sleep(0.1)
+            raise SystemExit("packaged serve did not publish instance.json within 20s")
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+    verify_serve(executable, Path(profile) / "staged-serve")
+    if operating_system == "windows":
+        # Verify the standalone executable extracts its embedded SQLite module
+        # even with no adjacent DLL in the same folder.
+        standalone_dir = Path(profile) / "standalone-bin"
+        standalone_dir.mkdir()
+        standalone_exe = standalone_dir / executable.name
+        shutil.copy2(executable, standalone_exe)
+        verify_serve(standalone_exe, Path(profile) / "standalone-serve")
+print(f"Native packaged CLI and SQLite startup passed ({args.platform}, {version}).")

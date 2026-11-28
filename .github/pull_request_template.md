@@ -5,10 +5,12 @@
 
 ## Verification / 验证
 
-<!-- Commands and actual runtime platforms. UI changes: synthetic screenshots,
-     narrow/regular widths, appearance and scale. Separate build from runtime.
-     写明命令与实际运行的平台；UI 修改附合成截图、窄/常规窗口、主题与缩放结果。
-     构建成功与实际运行请分别说明。 -->
+<!-- Name the command or interaction that failed before the change, what it
+     printed, and what passed after. Separate build checks from real runtime
+     platforms. UI changes: synthetic screenshots, narrow/regular widths,
+     light/dark appearance and scale.
+     写明修复前哪条测试或交互失败及失败输出、修复后通过的验证命令与实际运行平台。
+     UI 修改附合成截图、窄/常规窗口、浅深主题与缩放结果；构建与运行分开说明。 -->
 
 ## Compatibility / 兼容与隐私
 

@@ -55,9 +55,6 @@ Native component previews use sample accounts and transfers:
 - **Understand storage.** Read provider quota, hash algorithms and backend
   capabilities. Browse files with sizes and request cancellable directory
   statistics. See other rclone processes separately from this client's usage.
-- **Continue legacy work.** Preview a Data Ops Console import, preserve task
-  order and exclusion evidence, and let its current upload finish before the
-  shared queue takes over the remaining steps.
 
 A mirror requires a matching dry-run preview and explicit deletion permission.
 Verification reports distinguish sizes, available hashes and content-download

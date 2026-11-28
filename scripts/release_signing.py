@@ -106,15 +106,27 @@ def cleanup():
         raise SystemExit("Signing cleanup target is outside this runner's temporary directory.")
     if not directory.is_dir():
         return
+    errors = []
     if platform.system() == "Darwin":
         previous_file = directory / "keychains.json"
         if previous_file.is_file():
-            previous = json.loads(previous_file.read_text(encoding="utf-8"))
-            run(["security", "list-keychains", "-d", "user", "-s", *previous])
+            try:
+                previous = json.loads(previous_file.read_text(encoding="utf-8"))
+                run(["security", "list-keychains", "-d", "user", "-s", *previous])
+            except BaseException as exc:
+                errors.append(str(exc))
         keychain = directory / "signing.keychain-db"
         if keychain.is_file():
-            run(["security", "delete-keychain", str(keychain)])
-    shutil.rmtree(directory)
+            try:
+                run(["security", "delete-keychain", str(keychain)])
+            except BaseException as exc:
+                errors.append(str(exc))
+    try:
+        shutil.rmtree(directory)
+    except BaseException as exc:
+        errors.append(str(exc))
+    if errors:
+        raise SystemExit("Signing cleanup encountered errors: " + "; ".join(errors))
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ Engine, account, mount, workflow and global queue configuration require the owne
 | `GET /api/v1/remotes/{name}/quota` | Provider account quota; omitted values are unknown |
 | `GET /api/v1/remotes/{name}/info` | Backend capabilities and hash algorithms |
 | `GET /api/v1/browse?path=example-remote:archive` | One directory, sorted entries and pagination |
-| `GET /api/v1/files/preview?path=example:notes.txt` | Bounded UTF-8 text or raster image preview |
+| `GET /api/v1/files/preview?path=example:notes.txt` | Bounded UTF-8 text or raster image preview (owner token only) |
 | `POST /api/v1/files/actions` | Queue mkdir, rename or confirmed single-file/empty-folder deletion |
 | `GET /api/v1/mounts/targets` | Available drive choices and mount dependency diagnostic |
 | `GET /api/v1/storage/usage?path=example-remote:archive` | User-requested recursive file count and byte total |
@@ -156,12 +156,12 @@ execution. `max_delete` defaults to 10 and is enforced by rclone during executio
 
 Errors include `code`, `message`, `retryable` and `next_action`, with the legacy
 `error` string retained. The same fields are preserved by CLI JSON errors.
-Specific codes include `scope_denied`, `cursor_expired`, `timeout`, `cancelled`,
-`filesystem_permission_denied` and `path_not_found`; service health describes
-storage or previous-process blockers. `GET /health` can be live while
-`service.ready` is false. Fix the reported cause before `queue recover`.
-`rclonego schema` works offline and describes typed requests, responses,
-pagination, mutation headers and the SSE response.
+Specific codes include `scope_denied`, `idempotency_conflict`, `cursor_expired`,
+`timeout`, `cancelled`, `filesystem_permission_denied` and `path_not_found`; service
+health describes storage or previous-process blockers. `rclonego health --json`
+or `GET /api/v1/health` can be live while `service.ready` is false. Fix the reported
+cause before `queue recover`. `rclonego schema` works offline and describes typed
+requests, responses, pagination, mutation headers and the SSE response.
 
 ## Browsing and previews
 
