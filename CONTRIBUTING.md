@@ -8,7 +8,8 @@ Start with a reproducible problem or a concrete storage workflow. Small fixes
 can be submitted directly; use an issue to discuss changes to task semantics,
 account authorization or persisted state before a large implementation.
 
-Read [architecture](docs/architecture.md) and [API](docs/api.md). GUI, CLI and API
+Read [architecture](docs/architecture.md), [API](docs/api.md) and the
+[feature map & verification guide](docs/FEATURE_MAP.md). GUI, CLI and API
 must use one application service and scheduler. Use the existing components,
 native MyGo APIs and bounded state instead of adding a second execution path.
 
@@ -18,10 +19,11 @@ integration suite when the change warrants it; `python scripts/test.py` supplies
 a verified temporary rclone engine. If the API changes, regenerate
 `python scripts/update_contract.py`.
 
-Pushes, pull requests and version tags do not trigger Actions. Maintainers
-manually dispatch **Release packages** with an existing tag for the full native
-platform suite and packaging. The workflow prepares a draft for review and
-never publishes it automatically.
+Pull requests targeting `main` run the lightweight **Verify** workflow
+(`.github/workflows/verify.yml`, with superseded PR runs cancelled automatically);
+maintainers can also dispatch it manually. Version tags and direct pushes do
+not trigger **Release packages** — maintainers manually dispatch it with an
+existing tag for five-platform native packaging and draft creation.
 
 For native UI changes, inspect a real window with synthetic data, narrow and
 regular widths, light and dark appearance, long labels and display scaling.
@@ -49,7 +51,7 @@ trademarks. The [release guide](docs/releasing.md) describes packaging.
 先说明可复现的问题或具体的存储工作流。小修复可以直接提交；涉及任务语义、
 账户授权或持久状态的大改动，先通过 Issue 说明方案与兼容影响。
 
-阅读[架构](docs/architecture.md)与 [API](docs/api.md)。GUI、CLI 和 API
+阅读[架构](docs/architecture.md)、[API](docs/api.md)与[功能地图与验证指南](docs/FEATURE_MAP.md)。GUI、CLI 和 API
 共用应用服务与调度器。沿用已有组件、MyGo 原生能力和有界状态，避免新增第二条执行链。
 
 格式化修改过的 Go 文件，针对受影响的包运行测试和 vet，公开改动执行
@@ -57,9 +59,7 @@ trademarks. The [release guide](docs/releasing.md) describes packaging.
 `python scripts/test.py` 会提供经过校验的临时 rclone 引擎。
 修改 API 后运行 `python scripts/update_contract.py` 同步契约。
 
-push、PR 和版本 tag 都不触发 Actions。维护者针对已有 tag 手动运行
-“Release packages”，才执行完整原生平台测试和打包。流程只准备待审阅的
-发行草稿，不自动公开发行。
+面向 `main` 的 PR 会自动运行轻量 **Verify** 工作流（`.github/workflows/verify.yml`，PR 重复推送会自动取消旧跑，主干不取消），维护者也可手动触发。版本 tag 与直接 push 不触发“Release packages”；需要五平台原生构建与发行草稿时由维护者针对已有 tag 手动运行。
 
 原生 UI 修改需要用合成数据检查真实窗口：窄窗口与常规窗口、浅深主题、
 长标签和显示缩放。无窗口布局测试作为补充。跨平台构建成功不等于实际运行通过。
