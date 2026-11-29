@@ -237,8 +237,9 @@ func browseRemote(ctx context.Context, client RcloneClient, root string, dirsOnl
 			ModTime *time.Time `json:"ModTime"`
 		}
 		if err = decoder.Decode(&item); err != nil {
-			if stream.N == 0 {
+			if exceededBrowseByteLimit(stream, stdout, err) {
 				truncated = true
+				err = nil
 			}
 			break
 		}
@@ -262,6 +263,9 @@ func browseRemote(ctx context.Context, client RcloneClient, root string, dirsOnl
 		token, err = decoder.Token()
 		if err == nil && token != json.Delim(']') {
 			err = errors.New("invalid directory listing")
+		} else if err != nil && exceededBrowseByteLimit(stream, stdout, err) {
+			truncated = true
+			err = nil
 		}
 	}
 	if truncated || err != nil {
@@ -281,4 +285,21 @@ func browseRemote(ctx context.Context, client RcloneClient, root string, dirsOnl
 		return nil, false, errors.New("directory listing failed; check the path and account authorization")
 	}
 	return entries, false, nil
+}
+
+func isTruncatedJSONError(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var syntax *json.SyntaxError
+	return errors.As(err, &syntax) && syntax.Error() == "unexpected end of JSON input"
+}
+
+func exceededBrowseByteLimit(stream *io.LimitedReader, stdout io.Reader, err error) bool {
+	if stream.N != 0 || !isTruncatedJSONError(err) {
+		return false
+	}
+	var extra [1]byte
+	n, _ := io.ReadAtLeast(stdout, extra[:], 1)
+	return n > 0
 }
