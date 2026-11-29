@@ -154,9 +154,20 @@ func (s *nativeUI) accountEditor(c *ui.Context) {
 			}
 			ui.Text(c, example.Value+" · "+example.Help).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
+		submitAnswer := func() {
+			if s.busy {
+				return
+			}
+			answer, id := s.accountAnswer, account.ID
+			s.accountAnswer = ""
+			s.run(text(c, "提交配置"), func() error { return s.app.AnswerAccount(id, answer) })
+		}
 		input := ui.TextInput(c.Key("account-answer-"+q.Name), &s.accountAnswer).Placeholder(q.DefaultStr).AutoFocus()
 		if q.IsPassword || q.Sensitive {
 			input.Password()
+		}
+		if input.Submitted() {
+			submitAnswer()
 		}
 		if q.DefaultStr != "" {
 			ui.Text(c, text(c, "留空使用默认值：")+q.DefaultStr).FontSize(11).TextColor(c.Theme().TextMuted)
@@ -164,11 +175,7 @@ func (s *nativeUI) accountEditor(c *ui.Context) {
 		if q.IsPassword || q.Sensitive {
 			ui.Text(c, text(c, "敏感值不会回显；留空保留服务提供的默认值。")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
-		ui.PrimaryButton(c.Key("answer-account"), text(c, "继续")).Disabled(s.busy).OnClick(func() {
-			answer, id := s.accountAnswer, account.ID
-			s.accountAnswer = ""
-			s.run(text(c, "提交配置"), func() error { return s.app.AnswerAccount(id, answer) })
-		})
+		ui.PrimaryButton(c.Key("answer-account"), text(c, "继续")).Disabled(s.busy).OnClick(submitAnswer)
 	}
 	ui.Row(c).Justify(ui.End).Children(func() {
 		terminal := account.Status == "completed" || account.Status == "failed" || account.Status == "cancelled"

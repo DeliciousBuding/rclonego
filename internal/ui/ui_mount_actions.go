@@ -34,8 +34,11 @@ func mountBrowsePath(mount core.MountView) string {
 }
 
 func (s *nativeUI) mountDependencyHint(c *ui.Context) {
-	targets := s.app.MountTargets()
-	if targets.Dependency.Status == "ready" {
+	if !s.mountTargetsInit {
+		s.mountTargets = s.app.MountTargets()
+		s.mountTargetsInit = true
+	}
+	if s.mountTargets.Dependency.Status == "ready" {
 		return
 	}
 	url, label := "https://rclone.org/commands/rclone_mount/", "查看挂载安装说明"

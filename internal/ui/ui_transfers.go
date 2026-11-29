@@ -96,7 +96,12 @@ func (s *nativeUI) transferFolders(c *ui.Context, scope string, nodes []*core.Tr
 }
 
 func (s *nativeUI) queuedJobs(c *ui.Context) {
-	pending := core.PendingJobs(s.jobs)
+	pending := s.pendingJobs
+	wfIdx := s.workflowIndex
+	if len(pending) == 0 && len(s.jobs) > 0 {
+		pending = core.PendingJobs(s.jobs)
+		wfIdx = core.NewWorkflowIndex(s.jobs)
+	}
 	if len(pending) == 0 {
 		return
 	}
@@ -116,7 +121,7 @@ func (s *nativeUI) queuedJobs(c *ui.Context) {
 					}
 					if job.WorkflowID != "" {
 						when = fmt.Sprintf(text(c, "步骤 %d / %d"), job.WorkflowStep, job.WorkflowSize)
-						if core.WorkflowBlocked(s.jobs, job) {
+						if wfIdx.Blocked(job) {
 							when += text(c, " · 等待前序")
 						}
 					}
@@ -135,16 +140,6 @@ func (s *nativeUI) queuedJobs(c *ui.Context) {
 			})
 		}
 	})
-}
-
-func historyJobs(jobs []core.Job) []core.Job {
-	var result []core.Job
-	for _, job := range jobs {
-		if job.Status != "pending" && job.Status != "running" && job.Status != "handoff" {
-			result = append(result, job)
-		}
-	}
-	return result
 }
 
 func processLabel(process core.ProcessResource, jobs []core.Job, mounts []core.MountView, appPID int) string {

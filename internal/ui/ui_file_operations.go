@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/DeliciousBuding/rclonego/internal/core"
+	"github.com/DeliciousBuding/rclonego/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -85,7 +86,7 @@ func enqueueFileOperation(app *core.App, operation fileOperationState) fileOpera
 }
 
 func (s *nativeUI) queueFileOperation(operation fileOperationState) {
-	s.runAfter(localesText("加入队列"), func() error {
+	s.runAfter(locales.Text("加入队列"), func() error {
 		operation = enqueueFileOperation(s.app, operation)
 		return nil
 	}, func() {

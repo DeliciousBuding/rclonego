@@ -1665,11 +1665,11 @@ func (msgs Messages) Connecting() string {
 	return Catalog.Format(msgs.locale, "connecting", nil)
 }
 
-// UploadFailed says "Upload failed"
+// UploadFailed says "Transfer failed"
 // in the language the app shows.
 func UploadFailed() string { return In(i18n.Locale()).UploadFailed() }
 
-// UploadFailed says "Upload failed"
+// UploadFailed says "Transfer failed"
 // in the language of msgs.
 func (msgs Messages) UploadFailed() string {
 	return Catalog.Format(msgs.locale, "uploadFailed", nil)
@@ -1685,11 +1685,11 @@ func (msgs Messages) Comparing() string {
 	return Catalog.Format(msgs.locale, "comparing", nil)
 }
 
-// Uploading says "Uploading"
+// Uploading says "Transferring"
 // in the language the app shows.
 func Uploading() string { return In(i18n.Locale()).Uploading() }
 
-// Uploading says "Uploading"
+// Uploading says "Transferring"
 // in the language of msgs.
 func (msgs Messages) Uploading() string {
 	return Catalog.Format(msgs.locale, "uploading", nil)
@@ -1755,11 +1755,11 @@ func (msgs Messages) CurrentPhase() string {
 	return Catalog.Format(msgs.locale, "currentPhase", nil)
 }
 
-// CurrentPhaseProgress says "Current phase upload progress"
+// CurrentPhaseProgress says "Current phase transfer progress"
 // in the language the app shows.
 func CurrentPhaseProgress() string { return In(i18n.Locale()).CurrentPhaseProgress() }
 
-// CurrentPhaseProgress says "Current phase upload progress"
+// CurrentPhaseProgress says "Current phase transfer progress"
 // in the language of msgs.
 func (msgs Messages) CurrentPhaseProgress() string {
 	return Catalog.Format(msgs.locale, "currentPhaseProgress", nil)
@@ -1815,11 +1815,11 @@ func (msgs Messages) LastThreeMinutes() string {
 	return Catalog.Format(msgs.locale, "lastThreeMinutes", nil)
 }
 
-// UploadingFileCountFormat says "%d files uploading"
+// UploadingFileCountFormat says "%d files transferring"
 // in the language the app shows.
 func UploadingFileCountFormat() string { return In(i18n.Locale()).UploadingFileCountFormat() }
 
-// UploadingFileCountFormat says "%d files uploading"
+// UploadingFileCountFormat says "%d files transferring"
 // in the language of msgs.
 func (msgs Messages) UploadingFileCountFormat() string {
 	return Catalog.Format(msgs.locale, "uploadingFileCountFormat", nil)
@@ -7499,4 +7499,24 @@ func WorkflowJsonFilter() string { return In(i18n.Locale()).WorkflowJsonFilter()
 // in the language of msgs.
 func (msgs Messages) WorkflowJsonFilter() string {
 	return Catalog.Format(msgs.locale, "workflowJsonFilter", nil)
+}
+
+// CopyLog says "Copy log"
+// in the language the app shows.
+func CopyLog() string { return In(i18n.Locale()).CopyLog() }
+
+// CopyLog says "Copy log"
+// in the language of msgs.
+func (msgs Messages) CopyLog() string {
+	return Catalog.Format(msgs.locale, "copyLog", nil)
+}
+
+// DeleteTask says "Delete task"
+// in the language the app shows.
+func DeleteTask() string { return In(i18n.Locale()).DeleteTask() }
+
+// DeleteTask says "Delete task"
+// in the language of msgs.
+func (msgs Messages) DeleteTask() string {
+	return Catalog.Format(msgs.locale, "deleteTask", nil)
 }

@@ -12,6 +12,10 @@ import (
 // Only the default profile using its standard rclone configuration can register
 // it without opening a different profile or account list at the next login.
 func (s *nativeUI) canConfigureLogin() bool {
+	if s.loginChecked {
+		return s.loginAvailable
+	}
+	s.loginChecked = true
 	standard, err := session.DefaultDataDir()
 	if err != nil {
 		return false
@@ -21,9 +25,11 @@ func (s *nativeUI) canConfigureLogin() bool {
 	}
 	configPath := s.app.EngineClient().ConfigPath
 	if configPath == "" {
+		s.loginAvailable = true
 		return true
 	}
-	return sameDataDirectory(configPath, filepath.Join(standard, "rclone.conf"))
+	s.loginAvailable = sameDataDirectory(configPath, filepath.Join(standard, "rclone.conf"))
+	return s.loginAvailable
 }
 
 func sameDataDirectory(left, right string) bool {

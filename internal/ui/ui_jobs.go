@@ -384,14 +384,28 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 			if selected.Error != "" {
 				ui.Text(c, selected.Error).FontSize(12).TextColor(t.Danger).MaxLines(3).Tooltip(selected.Error).Selectable()
 			}
-			if selected.Status == "failed" || selected.Status == "interrupted" || selected.Status == "cancelled" || selected.Status == "paused" {
-				label := "重试"
-				if selected.Status == "paused" {
-					label = "恢复"
-				}
-				ui.Button(c.Key("retry-"+selected.ID), text(c, label)).Height(28).Disabled(s.busy).OnClick(func() {
-					id := selected.ID
-					s.run(text(c, "重试任务"), func() error { return s.app.Retry(id) })
+			if selected.Status != "running" && selected.Status != "handoff" {
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					if selected.Status == "failed" || selected.Status == "interrupted" || selected.Status == "cancelled" || selected.Status == "paused" {
+						label := "重试"
+						if selected.Status == "paused" {
+							label = "恢复"
+						}
+						ui.Button(c.Key("retry-"+selected.ID), text(c, label)).Height(28).Disabled(s.busy).OnClick(func() {
+							id := selected.ID
+							s.run(text(c, "重试任务"), func() error { return s.app.Retry(id) })
+						})
+					}
+					if selected.WorkflowID == "" && selected.Status != "pending" {
+						ui.Button(c.Key("delete-"+selected.ID), text(c, "删除任务")).Height(28).Disabled(s.busy).OnClick(func() {
+							id := selected.ID
+							s.runAfter(text(c, "删除任务"), func() error { return s.app.Delete(id) }, func() {
+								if s.logJobID == id {
+									s.logJobID, s.logText = "", ""
+								}
+							})
+						})
+					}
 				})
 			}
 			ui.Divider(c)
@@ -399,9 +413,9 @@ func (s *nativeUI) jobInspector(c *ui.Context) {
 				sectionHeading(c, "日志")
 				ui.Spacer(c)
 				if s.logText != "" {
-					iconButton(c.Key("copy-job-log"), browserCopyIcon, "复制路径").Tooltip(text(c, "日志")).OnClick(func() {
+					iconButton(c.Key("copy-job-log"), browserCopyIcon, "复制日志").Tooltip(text(c, "复制日志")).OnClick(func() {
 						c.WriteClipboard(s.logText)
-						s.showToast(text(c, "日志") + locales.CompletedSuffix())
+						s.showToast(text(c, "复制日志") + locales.CompletedSuffix())
 					})
 				}
 			})

@@ -305,14 +305,14 @@ func TestActivityStatusDistinguishesConnectionFromActivity(t *testing.T) {
 	model.activity = core.ActivityStatus{Available: true, Stats: &core.RCStats{}}
 	tester := ui.NewTester(model.view, 1120, 740)
 	tester.SetLocale("zh-Hans")
-	_, uploading := tester.AccessByRole(ui.RoleText, "正在上传")
+	_, transferring := tester.AccessByRole(ui.RoleText, "正在传输")
 	_, waiting := tester.AccessByRole(ui.RoleText, "等待传输")
-	if uploading || !waiting {
-		t.Fatal("connected but idle RC was displayed as uploading")
+	if transferring || !waiting {
+		t.Fatal("connected but idle RC was displayed as transferring")
 	}
 	model.activity.Stats.Transferring = []core.RCTransfer{{Name: "sample.bin", SrcFs: "//?/X:/sample/part-a", DstFs: "example-remote{test}:archive/part-a"}}
 	tester.Frame()
-	if !tester.HasText("正在上传") || model.activityPhase() != `X:\sample\part-a  →  example-remote:archive/part-a` {
+	if !tester.HasText("正在传输") || model.activityPhase() != `X:\sample\part-a  →  example-remote:archive/part-a` {
 		t.Fatalf("active phase not shown correctly: %s", model.activityPhase())
 	}
 }

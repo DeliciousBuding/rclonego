@@ -23,6 +23,16 @@ func (s *nativeUI) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyK) {
 		s.commandOpen, s.commandQuery, s.commandIndex = true, "", 0
 	}
+	if c.Shortcut(ui.Cmd, ui.KeyN) && !s.hasOpenModal() {
+		s.beginJobForm(nil)
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyR) && !s.hasOpenModal() {
+		s.app.RefreshRuntime()
+		go s.refresh(context.Background(), true)
+	}
+	if !s.hasOpenModal() && s.page == "queue" && s.logJobID != "" && c.Shortcut(0, ui.KeyEscape) {
+		s.logJobID, s.logText = "", ""
+	}
 	dark := s.appearance == "dark" || (s.appearance == "system" && c.Theme().Dark)
 	t := modernTheme(dark, c.Preferences())
 	p := paletteFor(t)
@@ -303,25 +313,4 @@ func (s *nativeUI) hasOpenModal() bool {
 
 func appearanceLabel(mode string) string {
 	return map[string]string{"light": "浅色", "dark": "深色", "system": "跟随系统"}[mode]
-}
-
-func (s *nativeUI) pageTitle() (string, string) {
-	switch s.page {
-	case "automations":
-		return "自动任务", "目录变化与周期计划，共用任务队列"
-	case "workflows":
-		return "工作流", "保存定义，重复执行，查看结果"
-	case "remotes":
-		return "云端账户", "管理 rclone 账户与授权"
-	case "mounts":
-		return "盘符映射", "管理本机可用的云端目录"
-	case "queue":
-		return "任务队列", "查看传输、校验和授权任务"
-	case "resources":
-		return "运行与资源", "rclone 参数与资源占用"
-	case "settings":
-		return "设置", "外观、语言与应用偏好"
-	default:
-		return "总览", "查看当前运行状态"
-	}
 }

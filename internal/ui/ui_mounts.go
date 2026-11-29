@@ -19,7 +19,11 @@ func (s *nativeUI) mountEditor(c *ui.Context) {
 		}
 		ui.Field(c, text(c, label), func() {
 			if runtime.GOOS == "windows" {
-				targets := s.app.MountTargets().Available
+				if !s.mountTargetsInit {
+					s.mountTargets = s.app.MountTargets()
+					s.mountTargetsInit = true
+				}
+				targets := append([]string(nil), s.mountTargets.Available...)
 				if s.mountDrive != "" && !containsTarget(targets, s.mountDrive) {
 					targets = append([]string{s.mountDrive}, targets...)
 				}
@@ -83,5 +87,8 @@ func (s *nativeUI) saveMount() {
 			}
 		}
 		return s.app.SaveMounts(append(mounts, cfg))
-	}, func() { s.editingMount = false })
+	}, func() {
+		s.editingMount = false
+		s.mountTargetsInit = false
+	})
 }

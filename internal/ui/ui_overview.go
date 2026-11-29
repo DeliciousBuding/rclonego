@@ -76,11 +76,11 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 			if s.activity.Available && s.activity.Stats != nil {
 				switch {
 				case s.activity.Stats.FatalError:
-					label, color = "上传失败", t.Danger
+					label, color = "传输失败", t.Danger
 				case active != nil && len(active.CheckingFiles) > 0:
 					label, color = "正在比对", t.Accent
 				case len(s.activity.Stats.Transferring) > 0:
-					label, color = "正在上传", t.Accent
+					label, color = "正在传输", t.Accent
 				default:
 					label = "等待传输"
 				}
@@ -145,7 +145,7 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 					}
 					ui.Text(c, text(c, caption)).FontSize(11).TextColor(t.TextMuted)
 				})
-				ui.Progress(c, progress).Height(4).Radius(2).Label(text(c, "当前阶段上传进度"))
+				ui.Progress(c, progress).Height(4).Radius(2).Label(text(c, "当前阶段传输进度"))
 				progressText := formatBytes(st.Bytes) + " / " + formatBytes(st.TotalBytes)
 				if workflow {
 					progressText = formatBytes(doneBytes) + " / " + formatBytes(totalBytes)
@@ -181,7 +181,7 @@ func (s *nativeUI) activityCard(c *ui.Context) {
 		ui.Row(c).Gap(24).Wrap().Children(func() {
 			numericText(c, fmt.Sprintf(text(c, "已传 %d / %d 个文件"), st.Transfers, st.TotalTransfers)).
 				FontSize(12).TextColor(t.TextMuted)
-			numericText(c, fmt.Sprintf(text(c, "%d 个文件正在上传"), len(st.Transferring))).
+			numericText(c, fmt.Sprintf(text(c, "%d 个文件正在传输"), len(st.Transferring))).
 				FontSize(12).TextColor(t.TextMuted)
 			if st.TotalChecks > 0 {
 				caption := "正在比对 %d / %d 个文件"
@@ -370,10 +370,6 @@ func (s *nativeUI) metric(c *ui.Context, label, value string) {
 		ui.Text(c, text(c, label)).FontSize(11).TextColor(c.Theme().TextMuted)
 		numericText(c, value).FontSize(17).FontWeight(500)
 	})
-}
-
-func statusPill(c *ui.Context, label string, color ui.Color) {
-	statusDot(c, label, color)
 }
 
 func (s *nativeUI) speedChart(c *ui.Context, samples []float64, height float32) {

@@ -11,7 +11,7 @@ import (
 
 func (s *nativeUI) chooseFileLocation() {
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Directory: true, Title: localesText("选择本机目录")})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Directory: true, Title: locales.Text("选择本机目录")})
 		s.win.Update(func() {
 			if err != nil {
 				s.setError(err)
@@ -25,7 +25,7 @@ func (s *nativeUI) chooseFileLocation() {
 func (s *nativeUI) chooseUploads() {
 	destination := s.filesUI.result.Path
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Multiple: true, Title: localesText("选择上传文件")})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Multiple: true, Title: locales.Text("选择上传文件")})
 		s.win.Update(func() {
 			if err != nil {
 				s.setError(err)
@@ -50,7 +50,7 @@ func (s *nativeUI) downloadEntries(entries []core.DirectoryEntry) {
 		return
 	}
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Directory: true, Title: localesText("选择下载目录")})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: s.win, Directory: true, Title: locales.Text("选择下载目录")})
 		s.win.Update(func() {
 			if err != nil {
 				s.setError(err)
@@ -87,7 +87,7 @@ func (s *nativeUI) submitFileAction() {
 	if f.action == "copy" {
 		destination, entries := f.actionName, append([]core.DirectoryEntry(nil), f.transferEntries...)
 		if destination == "" {
-			f.actionError = localesText("请选择目标目录")
+			f.actionError = locales.Text("请选择目标目录")
 			return
 		}
 		s.queueFileEntries(entries, destination)
@@ -96,13 +96,13 @@ func (s *nativeUI) submitFileAction() {
 	request := core.FileActionRequest{Operation: f.action, Path: f.actionEntry.Path, Name: f.actionName, IsDir: f.actionEntry.IsDir, ConfirmDelete: f.action == "delete"}
 	if request.Operation != "delete" {
 		if _, err := core.ChildPath(f.result.Path, request.Name); err != nil {
-			f.actionError = localesText(explainFileError(err).message)
+			f.actionError = locales.Text(explainFileError(err).message)
 			return
 		}
 	}
 	var job core.Job
 	entry := f.actionEntry
-	s.runAfter(localesText("加入队列"), func() error {
+	s.runAfter(locales.Text("加入队列"), func() error {
 		var err error
 		job, err = s.app.AddFileAction(request)
 		return err
@@ -232,5 +232,3 @@ func (s *nativeUI) fileOverlays(c *ui.Context) {
 		f.previewImage = nil
 	}
 }
-
-func localesText(source string) string { return locales.Text(source) }

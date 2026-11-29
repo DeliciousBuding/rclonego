@@ -28,7 +28,13 @@ type nativeUI struct {
 	version            string
 	remotes            []core.RemoteInfo
 	mounts             []core.MountView
+	mountTargets       core.MountTargets
+	mountTargetsInit   bool
+	loginChecked       bool
+	loginAvailable     bool
 	jobs               []core.Job
+	pendingJobs        []core.Job
+	workflowIndex      core.WorkflowIndex
 	activity           core.ActivityStatus
 	external           []core.ExternalTransferView
 	resources          core.ResourceSnapshot
@@ -112,7 +118,6 @@ type nativeUI struct {
 	runningRelease      func()
 	workflows           []core.WorkflowDefinition
 	runs                []core.Run
-	runReport           string
 	enginePath          string
 	engineArchive       string
 	providers           []core.Provider
@@ -237,23 +242,32 @@ func (s *nativeUI) refresh(ctx context.Context, includeRemoteState bool) {
 	if s.win == nil {
 		return
 	}
+	var activeAccount bool
 	s.win.Update(func() {
 		if s.account.ID != "" {
 			if account, err := s.app.Account(s.account.ID); err == nil {
 				s.account = account
 			}
+			activeAccount = s.account.Status != "completed" && s.account.Status != "failed" && s.account.Status != "cancelled"
 		}
 	})
 	state := s.app.Snapshot()
 	runtime := s.app.RuntimeSnapshot()
 	activity := core.CurrentActivity(state, runtime)
-	active := activity.Available && activity.Stats != nil && (activity.Stats.Speed > 0 || len(activity.Stats.Transferring) > 0 || len(activity.Stats.Checking) > 0)
+	active := activeAccount || (activity.Available && activity.Stats != nil && (activity.Stats.Speed > 0 || len(activity.Stats.Transferring) > 0 || len(activity.Stats.Checking) > 0))
 	for _, job := range state.Jobs {
 		active = active || job.Status == "running" || job.Status == "handoff"
 	}
 	s.pollActive.Store(active)
 	jobs := append([]core.Job(nil), state.Jobs...)
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
+	pendingJobs := core.PendingJobs(jobs)
+	workflowIdx := core.NewWorkflowIndex(jobs)
+	var targets core.MountTargets
+	refreshTargets := includeRemoteState || !s.mountTargetsInit
+	if refreshTargets {
+		targets = s.app.MountTargets()
+	}
 	if s.win == nil {
 		return
 	}
@@ -265,6 +279,10 @@ func (s *nativeUI) refresh(ctx context.Context, includeRemoteState bool) {
 			updateNativeFrame(s.win)
 		}
 		s.remotes, s.mounts, s.version = runtime.Remotes, runtime.Mounts, runtime.Version
+		if refreshTargets {
+			s.mountTargets = targets
+			s.mountTargetsInit = true
+		}
 		for name := range s.storageUI {
 			found := false
 			for _, remote := range s.remotes {
@@ -283,7 +301,8 @@ func (s *nativeUI) refresh(ctx context.Context, includeRemoteState bool) {
 		if includeRemoteState && runtime.CatalogError != "" && runtime.Version != "" {
 			s.setError(fmt.Errorf("%s", runtime.CatalogError))
 		}
-		s.jobs, s.paused, s.activity = jobs, state.QueuePaused, activity
+		s.jobs, s.pendingJobs, s.workflowIndex = jobs, pendingJobs, workflowIdx
+		s.paused, s.activity = state.QueuePaused, activity
 		s.refreshCompletedFiles(jobs)
 		s.handoff = state.Handoff
 		s.workflows, s.runs = state.Workflows, state.Runs
@@ -496,7 +515,7 @@ func (s *nativeUI) mountRow(c *ui.Context, mount core.MountView) {
 		})
 		iconButton(c.Key("browse-"+mount.ID), iconFolder, "浏览文件").OnClick(func() { s.openFiles(mountBrowsePath(mount)) })
 		if mount.Running {
-			statusPill(c, "运行中", t.Success)
+			statusDot(c, "运行中", t.Success)
 			ui.Button(c.Key("stop-"+mount.ID), text(c, "卸载")).Padding(6, 10).Tooltip(text(c, "卸载此盘符")).OnClick(func() {
 				cfg := mount.MountConfig
 				s.run(text(c, "卸载 ")+cfg.Drive, func() error {
@@ -554,9 +573,10 @@ func (s *nativeUI) beginMountEdit(cfg core.MountConfig) {
 	s.editingMount = true
 	s.mountID, s.mountName, s.mountRemote = cfg.ID, cfg.Name, cfg.Remote
 	s.mountDrive, s.mountVolume, s.mountCache = cfg.Drive, cfg.VolumeName, cfg.CacheDir
+	s.mountTargets = s.app.MountTargets()
+	s.mountTargetsInit = true
 	if cfg.ID == "" {
-		targets := s.app.MountTargets()
-		s.mountDrive = targets.Suggested
+		s.mountDrive = s.mountTargets.Suggested
 		s.mountCache = s.app.DefaultMountCache()
 	}
 	s.mountMax, s.mountAge = core.ValueOr(cfg.CacheMax, "15G"), core.ValueOr(cfg.CacheMaxAge, "24h")
@@ -690,32 +710,6 @@ func (s *nativeUI) invalidate() {
 	if s.win != nil {
 		s.win.Invalidate()
 	}
-}
-
-func (s *nativeUI) sparkline(c *ui.Context, samples []float64, width, height float32) {
-	if len(samples) < 2 {
-		ui.Text(c, text(c, "采集吞吐…")).FontSize(10).TextColor(c.Theme().TextMuted)
-		return
-	}
-	accent := c.Theme().Accent
-	ui.Box(c).Width(width).Height(height).Radius(7).Draw(func(p *ui.Painter, r ui.Rect) {
-		maxValue := samples[0]
-		for _, value := range samples[1:] {
-			if value > maxValue {
-				maxValue = value
-			}
-		}
-		if maxValue <= 0 {
-			return
-		}
-		points := make([][2]float32, 0, len(samples))
-		for i, value := range samples {
-			x := r.X + r.W*float32(i)/float32(max(1, len(samples)-1))
-			y := r.Y + r.H - r.H*float32(value/maxValue)
-			points = append(points, [2]float32{x, y})
-		}
-		p.StrokePolyline(points, 1.5, accent)
-	}).Label(text(c, "吞吐速度趋势"))
 }
 
 func statusColor(c *ui.Context, status string) ui.Color {
