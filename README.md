@@ -21,7 +21,7 @@ This is an independent community project under active alpha development.
 It is not an official rclone or MyGo application.
 
 **Version status:** the latest published preview is
-[v0.1.0-alpha.5](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.5).
+[v0.1.0-alpha.6](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.6).
 This README describes that preview and the current development source.
 No stable release is available yet.
 
@@ -72,11 +72,12 @@ Available assets and platform validation are listed with each release.
 | --- | --- |
 | Windows amd64 | Per-user EXE installer recommended; ZIP or standalone executable available; native tests/CLI, GUI startup, copying and state recovery passed; signed automatic updates, relaunch protection and installer upgrades checked with synthetic profiles |
 | Windows arm64 | EXE installer and no-install packages; native tests and packaged CLI passed; manual GUI installation pending |
-| Linux amd64 | `.deb` or `.tar.gz`; native tests, race detector and packaged CLI passed |
+| Linux amd64 | `.deb`, `.rpm` or `.tar.gz`; native tests, race detector and packaged CLI passed |
 | macOS amd64 / arm64 | DMG recommended, application ZIP available; native Intel/Apple Silicon tests and packaged CLI passed; manual GUI installation pending |
 
-The alpha.5 release includes signed MyGo update manifests and archives for all
-five targets. Native CLI checks do not replace manual GUI installation or
+The alpha.6 release includes signed MyGo update manifests and archives for all
+five targets, plus GitHub Artifact Attestations (SLSA build provenance and
+per-platform CycloneDX SBOM attestations). Native CLI checks do not replace manual GUI installation or
 platform acceptance. The Windows amd64 preview update path passed automatic
 checking/download, signed replacement and relaunch with retained history and
 preferences; active transfers defer relaunch. ARM64 and macOS update/relaunch
