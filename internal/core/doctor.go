@@ -19,7 +19,7 @@ func (a *App) Doctor(ctx context.Context) []Diagnostic {
 	version, err := client.Version(ctx)
 	if err != nil {
 		result = append(result, Diagnostic{ID: "engine", Status: "missing", Message: "rclone is unavailable",
-			NextAction: "use engine install, engine select, or the engine setup in Resources"})
+			NextAction: "use engine install, engine select, or the engine setup in Settings"})
 	} else {
 		result = append(result, Diagnostic{ID: "engine", Status: "ready", Message: version})
 	}

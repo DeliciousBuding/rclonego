@@ -329,7 +329,7 @@ func quitRcloneMount(ctx context.Context, port int, rcToken string) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.SetBasicAuth("rclonego", rcToken)
-	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	resp, err := loopbackRCClient2s.Do(req)
 	if err != nil {
 		return err
 	}

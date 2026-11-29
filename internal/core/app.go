@@ -85,7 +85,14 @@ func (a *App) JobByKey(key string) (Job, error) {
 	return a.store.JobByKey(strings.TrimSpace(key))
 }
 
+func (a *App) SubscribeEvents() (<-chan struct{}, func()) { return a.store.SubscribeEvents() }
 func (a *App) AddJob(request JobCreateRequest) (Job, error) {
+	return a.AddJobAuthorized(request, nil)
+}
+
+// AddJobAuthorized enforces an optional scope check inside queue.addMu so
+// delegated idempotency lookups cannot race with concurrent owner submissions.
+func (a *App) AddJobAuthorized(request JobCreateRequest, allowExisting func(Job) error) (Job, error) {
 	request.IdempotencyKey = strings.TrimSpace(request.IdempotencyKey)
 	a.queue.addMu.Lock()
 	defer a.queue.addMu.Unlock()
@@ -102,6 +109,11 @@ func (a *App) AddJob(request JobCreateRequest) (Job, error) {
 			return Job{}, err
 		}
 		if existing.ID != "" {
+			if allowExisting != nil {
+				if err := allowExisting(existing); err != nil {
+					return Job{}, err
+				}
+			}
 			if !sameJobIntent(existing, job) {
 				return Job{}, ErrIdempotencyConflict
 			}
@@ -111,7 +123,12 @@ func (a *App) AddJob(request JobCreateRequest) (Job, error) {
 	if err := a.confirmPreviewJob(job, request.PreviewID); err != nil {
 		return Job{}, err
 	}
-	return a.queue.enqueueBuiltLocked(job)
+	queued, err := a.queue.enqueueBuiltLocked(job)
+	if err != nil {
+		return Job{}, err
+	}
+	a.consumePreviewJob(job, request.PreviewID)
+	return queued, nil
 }
 
 func (a *App) AddWorkflow(request WorkflowRequest) ([]Job, error) {
@@ -177,7 +194,7 @@ func (a *App) saveMountOwner(cfg MountConfig, pid int, identity string, compensa
 	if identity == "" {
 		err = errors.New("mount process identity is unavailable")
 	} else {
-		err = a.store.Update(func(state *State) error {
+		err = a.store.UpdateSettings(func(state *State) error {
 			if state.OwnedMounts == nil {
 				state.OwnedMounts = map[string]int{}
 			}

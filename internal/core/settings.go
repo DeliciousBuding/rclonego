@@ -98,7 +98,7 @@ func (a *App) SaveSettings(request SettingsRequest) error {
 			return err
 		}
 	}
-	return a.store.Update(func(state *State) error {
+	return a.store.UpdateSettings(func(state *State) error {
 		if request.Appearance != nil {
 			state.Appearance = *request.Appearance
 		}

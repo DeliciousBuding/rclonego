@@ -12,13 +12,6 @@ func progressValue(done, total int64) float64 {
 	return min(1, max(0, float64(done)/float64(total)))
 }
 
-func valueOr(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
 func formatBytes(n int64) string {
 	if n < 0 {
 		return "—"

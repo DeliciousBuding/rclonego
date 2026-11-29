@@ -99,11 +99,13 @@ func (a *App) DeleteDefinition(id string) error {
 }
 
 func (a *App) ActOnRun(id, action string) error {
+	switch action {
+	case "pause", "cancel", "retry", "resume":
+	default:
+		return errors.New("run action must be pause, resume, retry or cancel")
+	}
 	report, err := a.ReportRun(id)
 	if err != nil {
-		return err
-	}
-	if err := a.store.RestoreRun(id); err != nil {
 		return err
 	}
 	for _, job := range report.Steps {
@@ -120,6 +122,9 @@ func (a *App) ActOnRun(id, action string) error {
 		}
 		return errors.New("run has no active step")
 	case "cancel":
+		if err := a.store.RestoreRun(id); err != nil {
+			return err
+		}
 		a.queue.addMu.Lock()
 		defer a.queue.addMu.Unlock()
 		var runningID string
@@ -132,7 +137,7 @@ func (a *App) ActOnRun(id, action string) error {
 				}
 				if job.Status == "running" {
 					runningID = job.ID
-				} else if job.Status == "pending" || job.Status == "paused" {
+				} else if job.Status == "pending" || job.Status == "paused" || (job.Status == "interrupted" && !interruptedProcessActive(*job)) {
 					job.Status, job.FinishedAt, job.LastUpdatedAt = "cancelled", &now, now
 				}
 			}
@@ -144,12 +149,16 @@ func (a *App) ActOnRun(id, action string) error {
 		if runningID != "" {
 			a.queue.mu.Lock()
 			if a.queue.running == runningID && a.queue.cancel != nil {
+				a.queue.pausing = false
 				a.queue.cancel()
 			}
 			a.queue.mu.Unlock()
 		}
 		return nil
 	case "retry", "resume":
+		if err := a.store.RestoreRun(id); err != nil {
+			return err
+		}
 		a.queue.addMu.Lock()
 		defer a.queue.addMu.Unlock()
 		err := a.store.Update(func(state *State) error {
@@ -176,19 +185,14 @@ func (a *App) ActOnRun(id, action string) error {
 				return errors.New("run is already active")
 			}
 			changed := false
+			now := time.Now().UTC()
 			for i := range state.Jobs {
 				job := &state.Jobs[i]
 				if job.WorkflowID != id || job.Status == "completed" || job.Status == "pending" {
 					continue
 				}
 				changed = true
-				job.Status, job.Error, job.Speed = "pending", "", 0
-				job.StartedAt, job.FinishedAt, job.ExitCode = nil, nil, nil
-				job.Bytes, job.TotalBytes, job.FilesDone, job.FilesTotal, job.ChecksDone, job.ChecksTotal = 0, 0, 0, 0, 0, 0
-				job.PID, job.RCPort = 0, 0
-				job.ProcessIdentity = ""
-				job.ActiveFiles, job.CheckingFiles = nil, nil
-				job.LastUpdatedAt = time.Now().UTC()
+				resetJobForRetry(job, now)
 			}
 			if !changed {
 				return errors.New("completed runs should be executed again as a new run")
@@ -205,47 +209,57 @@ func (a *App) ActOnRun(id, action string) error {
 }
 
 func (a *App) StartWorkflow(id, key string) (Run, error) {
-	for _, definition := range a.Snapshot().Workflows {
-		if definition.ID != id {
-			continue
-		}
-		if key == "" {
-			var err error
-			key, err = RandomID()
-			if err != nil {
-				return Run{}, err
+	var definition WorkflowDefinition
+	found := false
+	a.store.Read(func(state State) {
+		for _, item := range state.Workflows {
+			if item.ID == id {
+				definition = item
+				definition.Entries = append([]string(nil), item.Entries...)
+				found = true
+				return
 			}
 		}
-		if state, err := a.store.RunState(key); err != nil {
-			return Run{}, err
-		} else if len(state.Runs) > 0 {
-			if state.Runs[0].WorkflowID != definition.ID {
-				return Run{}, fmt.Errorf("%w: idempotency key belongs to another workflow", ErrIdempotencyConflict)
-			}
-			return state.Runs[0], nil
-		}
-		for _, run := range a.Snapshot().Runs {
-			if run.ID == key && run.WorkflowID != definition.ID {
-				return Run{}, fmt.Errorf("%w: idempotency key belongs to another workflow", ErrIdempotencyConflict)
-			}
-		}
-		_, err := a.AddWorkflow(WorkflowRequest{
-			Name: definition.Name, Source: definition.Source, Destination: definition.Destination,
-			Entries: definition.Entries, Settings: &definition.Settings, IdempotencyKey: key,
-			DefinitionID:     definition.ID,
-			VerificationMode: definition.VerificationMode,
-		})
+	})
+	if !found {
+		return Run{}, errors.New("workflow not found")
+	}
+	if key == "" {
+		var err error
+		key, err = RandomID()
 		if err != nil {
 			return Run{}, err
 		}
-		for _, run := range a.Snapshot().Runs {
+	}
+	req := WorkflowRequest{
+		Name: definition.Name, Source: definition.Source, Destination: definition.Destination,
+		Entries: definition.Entries, Settings: &definition.Settings, IdempotencyKey: key,
+		DefinitionID:     definition.ID,
+		VerificationMode: definition.VerificationMode,
+	}
+	if _, err := a.AddWorkflow(req); err != nil {
+		return Run{}, err
+	}
+	var result Run
+	a.store.Read(func(state State) {
+		for _, run := range state.Runs {
 			if run.ID == key {
-				return run, nil
+				result = run
+				return
 			}
 		}
-		return Run{}, errors.New("run was not persisted")
+	})
+	if result.ID != "" {
+		return result, nil
 	}
-	return Run{}, errors.New("workflow not found")
+	persisted, err := a.store.RunState(key)
+	if err != nil {
+		return Run{}, err
+	}
+	if len(persisted.Runs) > 0 {
+		return persisted.Runs[0], nil
+	}
+	return Run{}, errors.New("run was not persisted")
 }
 
 func (a *App) ReportRun(id string) (RunReport, error) {

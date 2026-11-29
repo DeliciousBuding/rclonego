@@ -66,7 +66,7 @@ func readEndpointAllowed(method, endpoint string) bool {
 func taskEndpointAllowed(method, endpoint string) bool {
 	if method == http.MethodGet {
 		switch endpoint {
-		case "/api", "/api/v1", "/api/v1/schema", "/api/v1/browse", "/api/v1/jobs", "/api/v1/jobs/log":
+		case "/api", "/api/v1", "/api/v1/schema", "/api/v1/health", "/api/v1/doctor", "/api/v1/browse", "/api/v1/jobs", "/api/v1/jobs/log":
 			return true
 		}
 		if strings.HasPrefix(endpoint, "/api/v1/jobs/") && !strings.Contains(strings.TrimPrefix(endpoint, "/api/v1/jobs/"), "/") {
@@ -178,7 +178,7 @@ func visibleJobs(r *http.Request, jobs []core.Job) []core.Job {
 	return result
 }
 
-var remoteScopeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_. -]*$`)
+var remoteScopeName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 func remoteName(value string) string {
 	colon := strings.IndexByte(value, ':')
@@ -245,6 +245,15 @@ func normalizeGrantPath(value string) (string, error) {
 		resolved = strings.ToLower(resolved)
 	}
 	return resolved, nil
+}
+
+func canonicalizeDelegatedPaths(request *core.JobCreateRequest) {
+	if resolved, err := normalizeGrantPath(strings.TrimSpace(request.Source)); err == nil && remoteName(resolved) == "" {
+		request.Source = resolved
+	}
+	if resolved, err := normalizeGrantPath(strings.TrimSpace(request.Destination)); err == nil && remoteName(resolved) == "" {
+		request.Destination = resolved
+	}
 }
 
 func containsString(values []string, want string) bool {

@@ -168,6 +168,19 @@ func workflowMatchesRequest(existing []Job, request WorkflowRequest) bool {
 	if last.VerificationMode != strings.TrimSpace(request.VerificationMode) {
 		return false
 	}
+	if last.ProofPath != strings.TrimSpace(request.ProofPath) {
+		return false
+	}
+	if !sameTimePtr(last.NotBefore, request.NotBefore) {
+		return false
+	}
+	if request.Settings != nil {
+		if last.Transfers != request.Settings.Transfers || last.Checkers != request.Settings.Checkers ||
+			last.ChunkSize != request.Settings.ChunkSize || last.BufferSize != request.Settings.BufferSize ||
+			last.Bandwidth != strings.TrimSpace(request.Settings.Bandwidth) || last.CPUParallelism != request.Settings.CPUParallelism {
+			return false
+		}
+	}
 	if len(request.Entries) > 0 {
 		if len(ordered)-1 != len(request.Entries) {
 			return false
@@ -364,6 +377,55 @@ func escapeWorkflowFilter(name string) string {
 	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`).Replace(name)
 }
 
+// WorkflowIndex precomputes the highest contiguous completed step (1..k) per
+// workflow so scheduler ticks and UI frames evaluate step readiness in O(1).
+type WorkflowIndex struct {
+	contiguousDone map[string]int
+}
+
+func NewWorkflowIndex(jobs []Job) WorkflowIndex {
+	var seen map[string]map[int]struct{}
+	for _, job := range jobs {
+		if job.WorkflowID == "" || job.WorkflowStep <= 0 || job.Status != "completed" {
+			continue
+		}
+		if seen == nil {
+			seen = map[string]map[int]struct{}{}
+		}
+		steps := seen[job.WorkflowID]
+		if steps == nil {
+			steps = map[int]struct{}{}
+			seen[job.WorkflowID] = steps
+		}
+		steps[job.WorkflowStep] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return WorkflowIndex{}
+	}
+	done := make(map[string]int, len(seen))
+	for id, steps := range seen {
+		k := 0
+		for {
+			if _, ok := steps[k+1]; !ok {
+				break
+			}
+			k++
+		}
+		done[id] = k
+	}
+	return WorkflowIndex{contiguousDone: done}
+}
+
+func (idx WorkflowIndex) Blocked(job Job) bool {
+	if job.WorkflowID == "" {
+		return false
+	}
+	if job.WorkflowStep <= 0 {
+		return true // Unknown legacy dependency order must never skip a check.
+	}
+	return idx.contiguousDone[job.WorkflowID] < job.WorkflowStep-1
+}
+
 func WorkflowBlocked(jobs []Job, job Job) bool {
 	if job.WorkflowID == "" {
 		return false
@@ -373,7 +435,7 @@ func WorkflowBlocked(jobs []Job, job Job) bool {
 	}
 	completed := map[int]bool{}
 	for _, previous := range jobs {
-		if previous.WorkflowID == job.WorkflowID && previous.WorkflowStep < job.WorkflowStep && previous.Status == "completed" {
+		if previous.WorkflowID == job.WorkflowID && previous.WorkflowStep >= 1 && previous.WorkflowStep < job.WorkflowStep && previous.Status == "completed" {
 			completed[previous.WorkflowStep] = true
 		}
 	}

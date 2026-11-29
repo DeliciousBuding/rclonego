@@ -15,9 +15,11 @@ func (a *App) MountTargets() MountTargets {
 	targets := availableMountTargets(a.dataDir)
 	targets.Dependency = mountDependency()
 	reserved := map[string]bool{}
-	for _, mount := range a.Snapshot().Mounts {
-		reserved[NormalizeMountTarget(mount.Drive)] = true
-	}
+	a.store.Read(func(state State) {
+		for _, mount := range state.Mounts {
+			reserved[NormalizeMountTarget(mount.Drive)] = true
+		}
+	})
 	available := targets.Available[:0]
 	for _, target := range targets.Available {
 		if !reserved[NormalizeMountTarget(target)] {
@@ -34,9 +36,13 @@ func (a *App) MountTargets() MountTargets {
 func (a *App) DefaultMountCache() string { return filepath.Join(a.dataDir, "cache") }
 
 func (a *App) OwnsMount(id string) bool {
-	state := a.Snapshot()
-	pid := state.OwnedMounts[id]
-	return pid > 0 && state.MountIdentities[id] != "" && state.MountIdentities[id] == processIdentity(pid)
+	var pid int
+	var identity string
+	a.store.Read(func(state State) {
+		pid = state.OwnedMounts[id]
+		identity = state.MountIdentities[id]
+	})
+	return pid > 0 && identity != "" && identity == processIdentity(pid)
 }
 
 // A task addressed through a mounted drive still shares the remote's files.

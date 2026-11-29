@@ -102,6 +102,8 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
+	eventsCh, unsubscribe := a.app.SubscribeEvents()
+	defer unsubscribe()
 	page, err := a.eventPage(after, limit)
 	if err != nil {
 		writeEventError(w, err, page)
@@ -134,8 +136,18 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 	if !send("cursor", after, map[string]any{"next_cursor": after, "earliest_cursor": page.EarliestCursor, "retention": 10000}) {
 		return
 	}
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	var revokedCh <-chan struct{}
+	var expireCh <-chan time.Time
+	if grant := delegatedGrant(r); grant != nil {
+		revokedCh = grant.revoked
+		ttl := time.Until(grant.ExpiresAt)
+		if ttl < 0 {
+			ttl = 0
+		}
+		expireTimer := time.NewTimer(ttl)
+		defer expireTimer.Stop()
+		expireCh = expireTimer.C
+	}
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 	for {
@@ -162,6 +174,10 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-revokedCh:
+				continue
+			case <-expireCh:
+				continue
 			case <-heartbeat.C:
 				extendWriteDeadline()
 				if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
@@ -169,7 +185,7 @@ func (a *Server) handleWatchEvents(w http.ResponseWriter, r *http.Request) {
 				}
 				flusher.Flush()
 				continue
-			case <-ticker.C:
+			case <-eventsCh:
 			}
 			page, err = a.eventPage(after, limit)
 		}

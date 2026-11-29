@@ -61,6 +61,33 @@ func (r RcloneClient) Remotes(ctx context.Context) ([]RemoteInfo, error) {
 	return remotes, nil
 }
 
+var loopbackTransport = &http.Transport{
+	Proxy:               nil,
+	MaxIdleConns:        16,
+	MaxIdleConnsPerHost: 4,
+	IdleConnTimeout:     30 * time.Second,
+	DialContext: (&net.Dialer{
+		Timeout:   2 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext,
+}
+
+var loopbackRCClient2s = &http.Client{
+	Transport: loopbackTransport,
+	Timeout:   2 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+var loopbackRCClient3s = &http.Client{
+	Transport: loopbackTransport,
+	Timeout:   3 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 func (r RcloneClient) Stats(ctx context.Context, port int) (*RCStats, error) {
 	body, err := json.Marshal(map[string]any{})
 	if err != nil {
@@ -75,13 +102,13 @@ func (r RcloneClient) Stats(ctx context.Context, port int) (*RCStats, error) {
 	if r.RCToken != "" {
 		req.SetBasicAuth("rclonego", r.RCToken)
 	}
-	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := loopbackRCClient2s.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		return nil, fmt.Errorf("stats status %s", resp.Status)
 	}
 	var stats RCStats
@@ -101,11 +128,12 @@ func (r RcloneClient) SetBandwidth(ctx context.Context, port int, rate string) e
 	if r.RCToken != "" {
 		req.SetBasicAuth("rclonego", r.RCToken)
 	}
-	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	resp, err := loopbackRCClient3s.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("rclone bandwidth status %s", resp.Status)
 	}

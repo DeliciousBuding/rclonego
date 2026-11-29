@@ -617,11 +617,20 @@ func transferPathsOverlap(left, right string) bool {
 		relative, err = filepath.Rel(rroot, lroot)
 		return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative)
 	}
+	normalizeRemote := func(value string) string {
+		name, suffix, ok := strings.Cut(value, ":")
+		if !ok {
+			return value
+		}
+		suffix = strings.Trim(suffix, "/")
+		return name + ":" + suffix
+	}
+	lroot, rroot = normalizeRemote(lroot), normalizeRemote(rroot)
 	prefix := func(value string) string {
 		if strings.HasSuffix(value, ":") {
 			return value
 		}
-		return strings.TrimSuffix(value, "/") + "/"
+		return value + "/"
 	}
 	return lroot == rroot || strings.HasPrefix(lroot, prefix(rroot)) || strings.HasPrefix(rroot, prefix(lroot))
 }

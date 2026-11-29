@@ -65,6 +65,9 @@ func (a *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if !authorizeJobRequest(w, r, input) {
 		return
 	}
+	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" {
+		canonicalizeDelegatedPaths(&input)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 	result, err := a.app.PreviewJob(ctx, input)

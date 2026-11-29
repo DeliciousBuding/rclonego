@@ -427,6 +427,8 @@ func (a *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 	writeError(w, 404, "job not found")
 }
 
+var errScopeDenied = errors.New("idempotency key belongs to a job outside this token's grant")
+
 func (a *Server) handleAddJob(w http.ResponseWriter, r *http.Request) {
 	var request core.JobCreateRequest
 	if err := decodeJSON(w, r, &request); err != nil {
@@ -439,6 +441,9 @@ func (a *Server) handleAddJob(w http.ResponseWriter, r *http.Request) {
 	if !authorizeJobRequest(w, r, request) {
 		return
 	}
+	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" {
+		canonicalizeDelegatedPaths(&request)
+	}
 	if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
 		if request.IdempotencyKey != "" && request.IdempotencyKey != key {
 			writeError(w, 400, "conflicting idempotency keys")
@@ -446,19 +451,22 @@ func (a *Server) handleAddJob(w http.ResponseWriter, r *http.Request) {
 		}
 		request.IdempotencyKey = key
 	}
-	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" && request.IdempotencyKey != "" {
-		if existing, err := a.app.JobByKey(request.IdempotencyKey); err == nil && existing.ID != "" && !grant.allowsJob(existing) {
-			writeErrorCode(w, 403, "scope_denied", "idempotency key belongs to a job outside this token's grant", false, "use a new idempotency key for this task")
-			return
+	var allowExisting func(core.Job) error
+	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" {
+		allowExisting = func(existing core.Job) error {
+			if !grant.allowsJob(existing) {
+				return errScopeDenied
+			}
+			return nil
 		}
 	}
-	job, err := a.app.AddJob(request)
+	job, err := a.app.AddJobAuthorized(request, allowExisting)
 	if err != nil {
+		if errors.Is(err, errScopeDenied) {
+			writeErrorCode(w, 403, "scope_denied", err.Error(), false, "use a new idempotency key for this task")
+			return
+		}
 		a.writeAppFailure(w, http.StatusBadRequest, err)
-		return
-	}
-	if grant := delegatedGrant(r); grant != nil && grant.Scope == "tasks" && !grant.allowsJob(job) {
-		writeErrorCode(w, 403, "scope_denied", "idempotency key belongs to a job outside this token's grant", false, "use a new idempotency key for this task")
 		return
 	}
 	writeJSON(w, http.StatusAccepted, job)

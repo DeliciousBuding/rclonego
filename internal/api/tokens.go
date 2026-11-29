@@ -11,11 +11,12 @@ import (
 )
 
 type tokenGrant struct {
-	ID         string    `json:"id"`
-	Scope      string    `json:"scope"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	Operations []string  `json:"operations,omitempty"`
-	Paths      []string  `json:"paths,omitempty"`
+	ID         string        `json:"id"`
+	Scope      string        `json:"scope"`
+	ExpiresAt  time.Time     `json:"expires_at"`
+	Operations []string      `json:"operations,omitempty"`
+	Paths      []string      `json:"paths,omitempty"`
+	revoked    chan struct{} `json:"-"`
 }
 
 type TokenRequest struct {
@@ -70,6 +71,9 @@ func (a *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 	}
 	for id, token := range a.readTokens {
 		if time.Now().After(token.ExpiresAt) {
+			if token.revoked != nil {
+				close(token.revoked)
+			}
 			delete(a.readTokens, id)
 		}
 	}
@@ -79,7 +83,7 @@ func (a *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	grant := tokenGrant{ID: hex.EncodeToString(hash[:16]), Scope: scope, ExpiresAt: expires,
-		Operations: input.Operations, Paths: input.Paths}
+		Operations: input.Operations, Paths: input.Paths, revoked: make(chan struct{})}
 	a.readTokens[hash] = grant
 	a.tokensMu.Unlock()
 	writeJSON(w, 201, TokenResponse{tokenGrant: grant, Token: token, SessionOnly: true})
@@ -123,6 +127,9 @@ func (a *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
 	defer a.tokensMu.Unlock()
 	for hash, grant := range a.readTokens {
 		if grant.ID == id {
+			if grant.revoked != nil {
+				close(grant.revoked)
+			}
 			delete(a.readTokens, hash)
 			writeJSON(w, 200, map[string]bool{"ok": true})
 			return

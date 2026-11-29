@@ -49,6 +49,10 @@ func jobFingerprint(job Job) string {
 	job.ID, job.Name, job.IdempotencyKey = "", "", ""
 	job.Status, job.Position, job.CreatedAt, job.LastUpdatedAt = "", 0, time.Time{}, time.Time{}
 	job.DryRun = false
+	if job.NotBefore != nil {
+		utc := job.NotBefore.UTC()
+		job.NotBefore = &utc
+	}
 	raw, _ := json.Marshal(job)
 	hash := sha256.Sum256(raw)
 	return hex.EncodeToString(hash[:])
@@ -122,6 +126,9 @@ func (a *App) PreviewJob(ctx context.Context, request JobCreateRequest) (Preview
 		Scope: "rclone comparison records at preview time; changes are predicted, directory creation is not listed",
 		Log:   string(log.data), Truncated: log.truncated, Fingerprint: jobFingerprint(job),
 	}
+	if job.Operation != "sync" {
+		return result, nil
+	}
 	a.previewMu.Lock()
 	defer a.previewMu.Unlock()
 	if a.previews == nil {
@@ -153,6 +160,15 @@ func (a *App) confirmPreviewJob(job Job, previewID string) error {
 		return errors.New("sync preview has incomplete comparison evidence; fix the paths or authorization and preview again")
 	}
 	return nil
+}
+
+func (a *App) consumePreviewJob(job Job, previewID string) {
+	if job.Operation != "sync" || job.DryRun || previewID == "" {
+		return
+	}
+	a.previewMu.Lock()
+	delete(a.previews, previewID)
+	a.previewMu.Unlock()
 }
 
 // boundedPreviewOutput keeps a tail of process output while still accepting

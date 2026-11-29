@@ -570,6 +570,16 @@ func parseJobCLI(args []string) (core.JobCreateRequest, string, error) {
 
 const maxCLIResponseBytes = 16 << 20
 
+var cliHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:               nil,
+		MaxIdleConns:        8,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     30 * time.Second,
+	},
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 func callAPI(ctx context.Context, base, method, path string, body any, key string) ([]byte, error) {
 	var data []byte
 	if body != nil {
@@ -594,8 +604,7 @@ func callAPI(ctx context.Context, base, method, path string, body any, key strin
 	if err := authenticateCLIRequest(req); err != nil {
 		return nil, err
 	}
-	client := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
+	resp, err := cliHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to %s: %w", base, err)
 	}

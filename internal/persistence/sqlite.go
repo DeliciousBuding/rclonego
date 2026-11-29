@@ -57,7 +57,8 @@ func Open(path string) (*DB, error) {
 	result := &DB{db: db, cached: map[string]map[string][]byte{}}
 	statements := []string{
 		"PRAGMA journal_mode=WAL",
-		"PRAGMA synchronous=FULL",
+		"PRAGMA synchronous=NORMAL",
+		"PRAGMA busy_timeout=5000",
 		"CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, payload BLOB NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, payload BLOB NOT NULL)",
@@ -115,6 +116,91 @@ func (d *DB) Close() error { return d.db.Close() }
 // Intentional deletion still follows Save's authoritative tracked rows.
 func (d *DB) Forget(table, id string) { delete(d.cached[table], id) }
 
+// Remember registers a restored row in the snapshot cache so a later intentional
+// deletion emits a SQLite DELETE instead of treating the row as untracked.
+func (d *DB) Remember(table, id string, payload []byte) {
+	if d.cached[table] == nil {
+		d.cached[table] = map[string][]byte{}
+	}
+	d.cached[table][id] = append([]byte(nil), payload...)
+}
+
+// Changeset applies targeted row-level mutations without scanning unchanged rows.
+type Changeset struct {
+	Settings *[]byte
+	Upserts  map[string][]Record
+	Deletes  map[string][]string
+	Events   []Event
+}
+
+func upsertStatement(table string, record Record) sqlite.Statement {
+	switch table {
+	case "workflows":
+		return sqlite.Statement{SQL: "INSERT INTO workflows VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", Args: []any{record.ID, record.Payload}}
+	case "runs":
+		return sqlite.Statement{SQL: "INSERT INTO runs VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET workflow_id=excluded.workflow_id,payload=excluded.payload", Args: []any{record.ID, record.Parent, record.Payload}}
+	case "steps":
+		return sqlite.Statement{SQL: "INSERT INTO steps VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET run_id=excluded.run_id,status=excluded.status,position=excluded.position,payload=excluded.payload",
+			Args: []any{record.ID, record.Parent, record.Status, record.Position, record.Payload}}
+	default: // attempts
+		return sqlite.Statement{SQL: "INSERT INTO attempts VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+			Args: []any{record.ID, record.Parent, record.Payload}}
+	}
+}
+
+func (d *DB) Apply(cs Changeset) error {
+	var statements []sqlite.Statement
+	updateSettings := false
+	if cs.Settings != nil && !bytes.Equal(*cs.Settings, d.settings) {
+		updateSettings = true
+		statements = append(statements, sqlite.Statement{
+			SQL:  "INSERT INTO settings(id,payload) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+			Args: []any{*cs.Settings},
+		})
+	}
+	for _, table := range []string{"workflows", "runs", "steps", "attempts"} {
+		for _, record := range cs.Upserts[table] {
+			if bytes.Equal(d.cached[table][record.ID], record.Payload) {
+				continue
+			}
+			statements = append(statements, upsertStatement(table, record))
+		}
+		for _, id := range cs.Deletes[table] {
+			statements = append(statements, sqlite.Statement{SQL: "DELETE FROM " + table + " WHERE id=?", Args: []any{id}})
+		}
+	}
+	for _, event := range cs.Events {
+		statements = append(statements, sqlite.Statement{
+			SQL:  "INSERT INTO events(occurred_at,subject,kind) VALUES(?,?,?)",
+			Args: []any{time.Now().UTC().Format(time.RFC3339Nano), event.Subject, event.Kind},
+		})
+	}
+	if len(cs.Events) > 0 {
+		statements = append(statements, sqlite.Statement{SQL: "DELETE FROM events WHERE seq <= (SELECT COALESCE(MAX(seq),0)-10000 FROM events)"})
+	}
+	if len(statements) == 0 {
+		return nil
+	}
+	if _, err := d.db.Transaction(context.Background(), statements); err != nil {
+		return err
+	}
+	if updateSettings {
+		d.settings = append([]byte(nil), (*cs.Settings)...)
+	}
+	for _, table := range []string{"workflows", "runs", "steps", "attempts"} {
+		if len(cs.Upserts[table]) > 0 && d.cached[table] == nil {
+			d.cached[table] = map[string][]byte{}
+		}
+		for _, record := range cs.Upserts[table] {
+			d.cached[table][record.ID] = append([]byte(nil), record.Payload...)
+		}
+		for _, id := range cs.Deletes[table] {
+			delete(d.cached[table], id)
+		}
+	}
+	return nil
+}
+
 func (d *DB) Load() (map[string][]json.RawMessage, error) {
 	result := map[string][]json.RawMessage{}
 	const retainedRunsSQL = "SELECT id FROM runs WHERE id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT 200) OR id IN (SELECT run_id FROM steps WHERE run_id != '' AND status IN ('handoff','pending','running','paused','interrupted'))"
@@ -124,11 +210,11 @@ func (d *DB) Load() (map[string][]json.RawMessage, error) {
 		d.cached[table] = map[string][]byte{}
 		switch table {
 		case "runs":
-			query += " WHERE id IN (" + retainedRunsSQL + ")"
+			query += " WHERE id IN (" + retainedRunsSQL + ") ORDER BY rowid ASC"
 		case "steps":
 			query += " WHERE id IN (" + retainedStepsSQL + ") ORDER BY position,id"
 		case "attempts":
-			query += " WHERE step_id IN (" + retainedStepsSQL + ")"
+			query += " WHERE step_id IN (" + retainedStepsSQL + ") ORDER BY rowid ASC"
 		}
 		rows, err := d.db.Query(context.Background(), query)
 		if err != nil {

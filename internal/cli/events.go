@@ -21,8 +21,7 @@ func watchEvents(ctx context.Context, options cliOptions, endpoint string, out, 
 	if err := authenticateCLIRequest(request); err != nil {
 		return cliError(stderr, options.json, err)
 	}
-	client := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	response, err := client.Do(request)
+	response, err := cliHTTPClient.Do(request)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			_ = cliError(stderr, options.json, ctx.Err())

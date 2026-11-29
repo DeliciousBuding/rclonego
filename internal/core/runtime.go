@@ -114,7 +114,7 @@ func (r *Runtime) refresh(ctx context.Context) {
 	next.Version, next.Remotes, next.CatalogError = old.Version, old.Remotes, old.CatalogError
 	if time.Since(r.catalogAt) > time.Minute {
 		if client.Path == "" {
-			next.Version, next.CatalogError = "", "rclone engine is not installed; open Resources to install or select it"
+			next.Version, next.CatalogError = "", "rclone engine is not installed; open Settings to install or select it"
 			next.Remotes = nil
 		} else {
 			catalogCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -155,19 +155,32 @@ func (r *Runtime) Snapshot() RuntimeSnapshot {
 }
 
 func (r *Runtime) Busy() bool {
-	state := r.store.Snapshot()
-	for _, job := range state.Jobs {
-		if job.Status == "interrupted" && interruptedProcessActive(job) {
-			return true
+	busy := false
+	var external []ExternalTransfer
+	r.store.Read(func(state State) {
+		for _, job := range state.Jobs {
+			if job.Status == "interrupted" && interruptedProcessActive(job) {
+				busy = true
+				return
+			}
 		}
+		if len(state.ExternalTransfers) > 0 {
+			external = append([]ExternalTransfer(nil), state.ExternalTransfers...)
+		}
+	})
+	if busy {
+		return true
+	}
+	if len(external) == 0 {
+		return false
 	}
 	views := r.Snapshot().External
-	for _, external := range state.ExternalTransfers {
-		if external.OwnerPID > 0 && processExists(external.OwnerPID) {
+	for _, ext := range external {
+		if ext.OwnerPID > 0 && processExists(ext.OwnerPID) {
 			return true
 		}
 		for _, view := range views {
-			if view.ID == external.ID && view.Available {
+			if view.ID == ext.ID && view.Available {
 				return true
 			}
 		}

@@ -116,6 +116,9 @@ func browsePath(value string) (root, parent, kind string, err error) {
 	if !ok || !remotePattern.MatchString(name+":") {
 		return "", "", "", errors.New("use an absolute local directory or an explicit remote:path")
 	}
+	if strings.ContainsRune(suffix, '\\') {
+		return "", "", "", errors.New("remote directory must use forward slashes")
+	}
 	for _, component := range strings.Split(suffix, "/") {
 		if component == ".." {
 			return "", "", "", errors.New("remote directory must not contain parent traversal")

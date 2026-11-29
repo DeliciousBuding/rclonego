@@ -27,7 +27,14 @@ func TestOldRunReportAndIdempotencySurviveBoundedStartupHistory(t *testing.T) {
 			if i == 0 {
 				status = "failed"
 			}
-			state.Jobs = append(state.Jobs, Job{ID: id + "-step", WorkflowID: id, Status: status, Operation: "check", VerificationMode: "content"})
+			state.Jobs = append(state.Jobs, Job{
+				ID: id + "-step", WorkflowID: id, WorkflowStep: 1, WorkflowSize: 1,
+				Source: definition.Source, Destination: definition.Destination,
+				Transfers: definition.Settings.Transfers, Checkers: definition.Settings.Checkers,
+				ChunkSize: definition.Settings.ChunkSize, BufferSize: definition.Settings.BufferSize,
+				Bandwidth: definition.Settings.Bandwidth, CPUParallelism: definition.Settings.CPUParallelism,
+				Status: status, Operation: "check",
+			})
 		}
 		return nil
 	})

@@ -274,7 +274,7 @@ func (a *App) AddOfflineCopy(request OfflineCopyRequest) (Job, error) {
 			return Job{}, err
 		}
 		if previous.ID != "" && (previous.Source != source || previous.Destination != destination || previous.Operation != operation) {
-			return Job{}, errors.New("idempotency key belongs to a different offline copy")
+			return Job{}, fmt.Errorf("%w: idempotency key belongs to a different offline copy", ErrIdempotencyConflict)
 		}
 	}
 	return a.AddJob(JobCreateRequest{
