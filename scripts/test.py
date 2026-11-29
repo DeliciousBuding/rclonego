@@ -21,7 +21,13 @@ arch = {"amd64": "amd64", "x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64
 digest = re.search(rf'"{operating_system}/{arch}":\s+"([a-f0-9]+)"', source)[1]
 target_os = "osx" if operating_system == "darwin" else operating_system
 asset = f"rclone-{version}-{target_os}-{arch}.zip"
-cache_root = Path(os.environ.get("RCLONEGO_TEST_CACHE", "")) if os.environ.get("RCLONEGO_TEST_CACHE") else None
+cache_env = os.environ.get("RCLONEGO_TEST_CACHE", "").strip()
+if cache_env.lower() in {"off", "none", "0", "false"}:
+    cache_root = None
+elif cache_env:
+    cache_root = Path(cache_env)
+else:
+    cache_root = root / ".local" / "cache" / "rclone-test"
 with tempfile.TemporaryDirectory(prefix="rclonego-test-") as directory:
     cached_archive = (cache_root / asset) if cache_root else None
     archive = Path(directory) / asset

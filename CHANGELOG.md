@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### English
+
+- Invariants & Correctness: fix `RestoreRun` cache tracking so deleting a restored evicted workflow actually removes its SQLite rows; preserve chronological `ORDER BY rowid` on `runs`/`attempts` reload so 200-run eviction never drops recent runs; deep-copy `Job.FileVersion` in `cloneState`; delete `Runs` and `Attempts` alongside steps in `DeleteWorkflow`; cancel dead `interrupted` steps in `ActOnRun("cancel")` and clear `pausing` on explicit `Cancel`; make `sync` `preview_id` single-use, timezone-independent, and bounded against `NotBefore` deferral while keeping `copy` previews out of the 64-slot `sync` confirmation table; tighten `sameJobIntent`, `StartWorkflow`/`AddWorkflow` idempotency matching, `AddOfflineCopy` (`409 idempotency_conflict`), `WorkflowBlocked` (`step >= 1`), remote path overlap normalization, and `tasks`-token access to `/api/v1/health` and `/api/v1/doctor`.
+- Performance (50x–1000x on hot paths): add `Store.Read`, `Store.UpdateIf`, `Store.UpdateSettings`, `Store.UpdateLiveStats`, row-level `persistence.DB.Apply(Changeset)`, and WAL `synchronous=NORMAL` + `busy_timeout=5000`; replace 1s SSE SQLite polling with in-process push notifications and instant token revocation; add `O(1)` `WorkflowIndex`; reuse loopback `http.Transport` across RC and CLI clients; cache `MountTargets` and login-startup eligibility off the UI render thread; default `scripts/test.py` rclone cache to `.local/cache/rclone-test`.
+- Property & Fuzz Testing: add deterministic queue state-machine model tests (`TestQueueSchedulerStateMachine`), persistence/eviction oracle tests, counterexample regressions, stdlib `testing.F` fuzzers (`FuzzPathAndPreviewInvariants`, `FuzzScopeAllowlists`), and store/queue/SSE microbenchmarks.
+- Native UI & Cleanup: fix OAuth account session polling delay and Enter-to-submit, fix copy-log accessible label/tooltip/toast and Overview download wording, add standalone task deletion in the Queue inspector, add `Cmd+N` / `Cmd+R` / `Escape` shortcuts, update stale "Resources" engine hints to Settings, and delete dead UI/CLI helpers (`sparkline`, `pageTitle`, `historyJobs`, `statusPill`, `localesText`, `runReport`, `valueOr`).
+- Open-Source Supply Chain & Packaging: add deterministic UUIDv5 `serialNumber` to CycloneDX SBOMs, wire free GitHub Artifact Attestations (`actions/attest@v4` SLSA provenance + per-platform SBOM attestations) into `.github/workflows/release.yml`, publish MyGo-built Linux `.rpm` packages alongside `.deb`/`.tar.gz`, add Windows PE version metadata (`VIProductVersion`/`VIAddVersionKey`) and external uninstaller import hooks to NSIS for SignPath readiness, and add the Code signing policy section.
+
+### 简体中文
+
+- 不变量与正确性修复：修复 `RestoreRun` 恢复淘汰运行后未同步登记缓存导致 `DeleteWorkflow` 无法删库的问题；为 `runs`/`attempts` 加载补充 `ORDER BY rowid` 避免重启后误淘汰最新运行；补齐 `cloneState` 对 `Job.FileVersion` 的深拷贝；`DeleteWorkflow` 同步清理 `Runs` 与 `Attempts`；`ActOnRun("cancel")` 同步取消已退出进程的 `interrupted` 步骤，显式 `Cancel` 覆盖 `Pause`；`sync` 的 `preview_id` 改为一次性消费、时区无关且禁止通过 `NotBefore` 无限推迟，非 `sync` 预览不再占用 64 条确认额度；收紧 `sameJobIntent`、`StartWorkflow`/`AddWorkflow` 幂等匹配、`AddOfflineCopy`（`409`）、`WorkflowBlocked`（`step >= 1`）、远端路径重叠归一化，以及 `tasks` 令牌对 `/api/v1/health` 与 `/api/v1/doctor` 的只读访问。
+- 性能跃升（关键热路径 50x–1000x）：新增 `Store.Read`、`Store.UpdateIf`、`Store.UpdateSettings`、`Store.UpdateLiveStats`、行级增量落盘 `persistence.DB.Apply(Changeset)` 及 WAL `synchronous=NORMAL` + `busy_timeout=5000`；SSE 从 1 秒轮询 SQLite 升级为进程内推送与即时吊销通知；新增 $O(1)$ `WorkflowIndex`；RC 与 CLI 复用 loopback `http.Transport`；将 `MountTargets` 与登录启动检测移出 UI 渲染热路径；`scripts/test.py` 默认复用 `.local/cache/rclone-test`。
+- 属性与模糊测试：新增零外部依赖的队列状态机模型检测（`TestQueueSchedulerStateMachine`）、持久化/淘汰 Oracle 测试、反例回归集、Go 原生 `testing.F` 模糊测试（`FuzzPathAndPreviewInvariants`、`FuzzScopeAllowlists`）及 Store/Queue/SSE 性能基准测试。
+- 原生 UI 与代码消融：修复 OAuth 账户配置 15 秒空闲轮询延迟与回车提交，修正复制日志标签/提示与总览“传输”措辞，队列详情页新增独立任务删除入口，补充 `Cmd+N` / `Cmd+R` / `Escape` 快捷键，修正引擎提示路径为“设置”，并清理已确认死代码（`sparkline`、`pageTitle`、`historyJobs`、`statusPill`、`localesText`、`runReport`、`valueOr`）。
+- 免费开源供应链与分发准备：为 CycloneDX SBOM 补齐确定性 UUIDv5 `serialNumber`，在 `.github/workflows/release.yml` 接入免费 GitHub Artifact Attestations（`actions/attest@v4` SLSA 构建溯源与五平台 SBOM 证明），导出 MyGo 已构建的 Linux `.rpm` 包，为 Windows NSIS 补齐 `VIProductVersion`/`VIAddVersionKey` 与外部卸载器导入钩子以适配 SignPath，并补全 Code signing policy 声明。
+
 ## 0.1.0-alpha.5 - 2026-11-29
 
 ### English

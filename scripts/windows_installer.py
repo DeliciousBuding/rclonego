@@ -170,6 +170,13 @@ def _application_icon(executable, destination):
         library.FreeLibrary(module)
 
 
+def pe_version(version):
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    if not match:
+        return "0.0.0.0"
+    return f"{match.group(1)}.{match.group(2)}.{match.group(3)}.0"
+
+
 def build_installer(root, config, module_dir, env, architecture):
     """Consume an official MyGo Windows stage; return the checked installer path."""
     if os.name != "nt":
@@ -209,6 +216,7 @@ def build_installer(root, config, module_dir, env, architecture):
         values = {
             "NAME": nsis_string(name), "ID": nsis_string(config["identifier"]),
             "EXE": nsis_string(executable), "VERSION": nsis_string(config["version"]),
+            "VI_VERSION": pe_version(config["version"]),
             "PUBLISHER": nsis_string(config.get("publisher", config["name"])),
             "FOLDER": nsis_string(windows.get("installDirName") or config["name"]),
             "OUTPUT": nsis_string(output), "ICON": nsis_string(icon), "SIGNING": signing,

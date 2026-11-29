@@ -1,6 +1,6 @@
 # Account configuration
 
-Install or select rclone in Resources before adding an account. The account
+Install or select rclone in Settings before adding an account. The account
 screen discovers providers and their questions from that engine, so the form
 follows the installed provider rather than a hardcoded Google-only flow.
 

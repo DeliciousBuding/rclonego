@@ -77,7 +77,7 @@ try:
         elif operating_system == "darwin":
             expected_files += [f"{prefix}.zip", f"rclonego-{version}-{architecture}.dmg"]
         else:
-            expected_files += [f"{prefix}.deb", f"rclonego-{version}-linux-{architecture}.tar.gz"]
+            expected_files += [f"{prefix}.deb", f"{prefix}.rpm", f"rclonego-{version}-linux-{architecture}.tar.gz"]
         for name in expected_files:
             if name not in seen:
                 missing.append(f"{target}:{name}")

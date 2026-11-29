@@ -1,8 +1,11 @@
 # Privacy
 
 RcloneGo runs locally. It does not send telemetry or file names to an analytics
-service. Transfer requests are sent to the storage providers configured by the
-user through rclone.
+service. This program will not transfer any information to other networked
+systems unless specifically requested by the user or the person installing or
+operating it. Transfer requests are sent only to the storage providers
+configured by the user through rclone, and optional update checks contact the
+configured GitHub release feed only when enabled or triggered by the user.
 
 Application state, paths, logs, credentials and API tokens belong in private
 user-data directories, outside the source repository. An existing rclone

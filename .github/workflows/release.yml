@@ -23,6 +23,7 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
       tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -125,6 +126,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -139,6 +142,52 @@ jobs:
           path: release-artifacts
       - name: Assemble checked packages and bilingual notes
         run: python3 scripts/assemble_release.py release-artifacts release
+      - name: Attest SLSA build provenance for all release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: 'release/*'
+      - name: Attest Windows amd64 CycloneDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-amd64.exe
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-amd64.zip
+            release/rclonego-setup-${{ needs.prepare.outputs.version }}-amd64.exe
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-amd64.tar.gz
+          sbom-path: release/rclonego-${{ needs.prepare.outputs.version }}-windows-amd64.sbom.json
+      - name: Attest Windows arm64 CycloneDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-arm64.exe
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-arm64.zip
+            release/rclonego-setup-${{ needs.prepare.outputs.version }}-arm64.exe
+            release/rclonego-${{ needs.prepare.outputs.version }}-windows-arm64.tar.gz
+          sbom-path: release/rclonego-${{ needs.prepare.outputs.version }}-windows-arm64.sbom.json
+      - name: Attest Linux amd64 CycloneDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            release/rclonego-${{ needs.prepare.outputs.version }}-linux-amd64.deb
+            release/rclonego-${{ needs.prepare.outputs.version }}-linux-amd64.rpm
+            release/rclonego-${{ needs.prepare.outputs.version }}-linux-amd64.tar.gz
+          sbom-path: release/rclonego-${{ needs.prepare.outputs.version }}-linux-amd64.sbom.json
+      - name: Attest macOS amd64 CycloneDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            release/rclonego-${{ needs.prepare.outputs.version }}-amd64.dmg
+            release/rclonego-${{ needs.prepare.outputs.version }}-darwin-amd64.zip
+            release/rclonego-${{ needs.prepare.outputs.version }}-darwin-amd64.tar.gz
+          sbom-path: release/rclonego-${{ needs.prepare.outputs.version }}-darwin-amd64.sbom.json
+      - name: Attest macOS arm64 CycloneDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            release/rclonego-${{ needs.prepare.outputs.version }}-arm64.dmg
+            release/rclonego-${{ needs.prepare.outputs.version }}-darwin-arm64.zip
+            release/rclonego-${{ needs.prepare.outputs.version }}-darwin-arm64.tar.gz
+          sbom-path: release/rclonego-${{ needs.prepare.outputs.version }}-darwin-arm64.sbom.json
       - name: Prepare a reviewable draft
         env:
           GH_TOKEN: ${{ github.token }}

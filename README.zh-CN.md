@@ -145,6 +145,17 @@ MyGo 构建 CLI 由 `go.mod` 的 `tool` 指令固定，使用 `go tool mygo` 运
 需要完整平台发行包时，由维护者针对已有版本 tag 手动运行 Release。
 
 贡献和界面验收见 [CONTRIBUTING](CONTRIBUTING.md)，
-打包见[发行指南](docs/releasing.md)，私密安全报告见 [SECURITY](SECURITY.md)。
+打包见[发行指南](docs/releasing.md)，隐私边界见[隐私说明](docs/privacy.md)，
+私密安全报告见 [SECURITY](SECURITY.md)。
 源码采用 [Apache-2.0](LICENSE)，依赖与服务标志保留[各自的许可](docs/third-party.md)。
 便携 exe 已嵌入许可文本，可在“关于”或 `rclonego licenses` 中查看。
+
+## Code signing policy / 代码签名策略
+
+发行包由仓库维护者（`DeliciousBuding`，负责提交、评审与发行审批）在 GitHub 托管
+runner 上从指定 tag 构建，附带 `SHA256SUMS`、CycloneDX SBOM、MyGo 签名更新
+manifest 及 GitHub Artifact Attestations（`gh attestation verify`）。Windows
+Authenticode 签名计划采用 SignPath Foundation 免费开源签名（启用后由 SignPath.io
+提供免费代码签名、SignPath Foundation 签发证书）。本程序不会在未经用户或操作者明确
+请求的情况下向其他网络系统传输任何信息，详见 [docs/privacy.md](docs/privacy.md)
+与 [docs/releasing.md](docs/releasing.md)。

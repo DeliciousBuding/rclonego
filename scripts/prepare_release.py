@@ -66,7 +66,7 @@ def resolve():
     if not output:
         raise SystemExit("GITHUB_OUTPUT is required for the manual Release prepare job.")
     with Path(output).open("a", encoding="utf-8") as stream:
-        stream.write(f"tag={tag}\nsha={sha}\n")
+        stream.write(f"tag={tag}\nversion={tag.removeprefix('v')}\nsha={sha}\n")
     print(f"Prepared {tag} at {sha}.")
 
 

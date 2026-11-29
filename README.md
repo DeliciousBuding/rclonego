@@ -167,8 +167,22 @@ start Actions; a maintainer explicitly dispatches the Release workflow for an
 existing version tag when full platform packages are needed.
 
 Read [CONTRIBUTING](CONTRIBUTING.md) for focused changes and UI verification,
-[releasing](docs/releasing.md) for packaging, and [SECURITY](SECURITY.md) for private
-security reports. Source uses [Apache-2.0](LICENSE); dependencies and service
-marks retain their [own terms](docs/third-party.md).
+[releasing](docs/releasing.md) for packaging, [privacy](docs/privacy.md) for
+data boundaries, and [SECURITY](SECURITY.md) for private security reports.
+Source uses [Apache-2.0](LICENSE); dependencies and service marks retain their
+[own terms](docs/third-party.md).
 License texts are embedded in the portable executable and available through
 About or `rclonego licenses`.
+
+## Code signing policy
+
+Release builds are produced on GitHub-hosted runners from tagged commits by the
+repository maintainers (`DeliciousBuding`, committers/reviewers and release
+approvers) and publish verified `SHA256SUMS`, CycloneDX SBOMs, signed MyGo
+update manifests, and GitHub Artifact Attestations (`gh attestation verify`).
+For Windows Authenticode signing, the project applies for free open-source code
+signing through SignPath Foundation (once active: free code signing provided by
+SignPath.io, certificate by SignPath Foundation). This program does not
+transfer information to other networked systems unless specifically requested
+by the user or operator; see [docs/privacy.md](docs/privacy.md) and
+[docs/releasing.md](docs/releasing.md).

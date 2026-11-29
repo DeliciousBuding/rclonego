@@ -11,6 +11,14 @@ RequestExecutionLevel user
 BrandingText " "
 Icon "@@ICON@@"
 UninstallIcon "@@ICON@@"
+VIProductVersion "@@VI_VERSION@@"
+VIFileVersion "@@VI_VERSION@@"
+VIAddVersionKey /LANG=1033 "ProductName" "@@NAME@@"
+VIAddVersionKey /LANG=1033 "ProductVersion" "@@VERSION@@"
+VIAddVersionKey /LANG=1033 "FileVersion" "@@VERSION@@"
+VIAddVersionKey /LANG=1033 "CompanyName" "@@PUBLISHER@@"
+VIAddVersionKey /LANG=1033 "FileDescription" "@@NAME@@ Installer"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "@@PUBLISHER@@"
 @@SIGNING@@
 
 !include "MUI2.nsh"
@@ -98,7 +106,11 @@ Section
   Delete "$INSTDIR\mygo-sqlite3.dll"
   IfErrors install_failed
   SetOutPath "$INSTDIR"
+!ifdef IMPORT_UNINST
+  File /oname=Uninstall.exe "${IMPORT_UNINST}"
+!else
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+!endif
   IfErrors install_failed
   CreateShortCut "$SMPROGRAMS\@@NAME@@.lnk" "$INSTDIR\@@EXE@@"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\@@ID@@" "DisplayName" "@@NAME@@"

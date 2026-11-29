@@ -3,8 +3,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import uuid
 import zipfile
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -59,10 +61,23 @@ elif operating_system == "darwin":
         shutil.copy2(image, dist / image.name)
 else:
     debian_version = version.replace("-", "~", 1)
+    rpm_base, rpm_build = (version.split("+", 1) + [""])[:2]
+    rpm_ver, rpm_pre = (rpm_base.split("-", 1) + [""])[:2]
+    if rpm_pre:
+        rpm_ver += "~" + rpm_pre
+    if rpm_build:
+        rpm_ver += "+" + rpm_build
+    rpm_ver = re.sub(r"[^A-Za-z0-9._+~^]+", "_", rpm_ver)
     for pattern in [f"{slug}_{debian_version}_{architecture}.deb",
+                    f"{slug}-{rpm_ver}-*.rpm",
                     f"{slug}-{version}-linux-{architecture}.tar.gz"]:
         for path in build.glob(pattern):
-            name = f"{prefix}.deb" if path.suffix == ".deb" else path.name
+            if path.suffix == ".deb":
+                name = f"{prefix}.deb"
+            elif path.suffix == ".rpm":
+                name = f"{prefix}.rpm"
+            else:
+                name = path.name
             shutil.copy2(path, dist / name)
 
 modules = []
@@ -74,7 +89,8 @@ while raw.strip():
     raw = raw[index:]
     modules.append({"type": "library", "name": module["Path"],
                     **({"version": module["Version"]} if "Version" in module else {})})
-inventory = {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+bom_uuid = uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/DeliciousBuding/rclonego/releases/tag/v{version}#{prefix}")
+inventory = {"bomFormat": "CycloneDX", "specVersion": "1.5", "serialNumber": f"urn:uuid:{bom_uuid}", "version": 1,
              "metadata": {"component": {"type": "application", "name": "RcloneGo", "version": version}},
              "components": modules}
 module_dir = json.loads(subprocess.check_output(["go", "mod", "download", "-json", "github.com/egoist/mygo"], cwd=root))["Dir"]

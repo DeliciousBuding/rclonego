@@ -87,6 +87,9 @@ def check_platform_packages(root, config, target, require_installer, require_upd
         with asset(f"{prefix}.deb").open("rb") as stream:
             if stream.read(8) != b"!<arch>\n":
                 raise SystemExit("invalid Debian package")
+        with asset(f"{prefix}.rpm").open("rb") as stream:
+            if stream.read(4) != b"\xed\xab\xee\xdb":
+                raise SystemExit("invalid RPM package")
         with tarfile.open(asset(f"{slug}-{version}-linux-{architecture}.tar.gz")) as archive:
             try:
                 binary = archive.getmember(slug)
