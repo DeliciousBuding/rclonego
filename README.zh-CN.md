@@ -19,7 +19,7 @@ RcloneGo 是管理传输、挂载与校验的原生桌面客户端，由
 项目处于 alpha 开发阶段，是独立社区项目，不代表 rclone 或 MyGo 官方。
 
 **版本状态：**最新公开预览版为
-[v0.1.0-alpha.4](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.4)。
+[v0.1.0-alpha.5](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.5)。
 本页描述该预览版与当前开发源码；目前尚无稳定版。
 
 <p align="center"><img src="assets/screenshots/overview-dark.png" width="900" alt="RcloneGo 传输总览与存储服务标识"></p>
@@ -65,7 +65,7 @@ RcloneGo 是管理传输、挂载与校验的原生桌面客户端，由
 | Linux amd64 | `.deb` 或 `.tar.gz`；原生测试、race 与打包后 CLI 通过 |
 | macOS amd64 / arm64 | 推荐 DMG，另提供 app ZIP；Intel/Apple Silicon 原生测试与打包后 CLI 通过，人工界面安装待验 |
 
-alpha.4 已提供五个平台的 MyGo 签名更新 manifest 与归档。
+alpha.5 已提供五个平台的 MyGo 签名更新 manifest 与归档。
 原生 CLI 检查不替代人工界面安装与平台验收。Windows amd64 预览更新已验证自动检查与下载、
 签名替换、重启后的历史和偏好保留，以及活动传输推迟更新重启。
 ARM64 与 macOS 的完整更新重启仍待验收。

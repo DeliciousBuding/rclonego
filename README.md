@@ -21,7 +21,7 @@ This is an independent community project under active alpha development.
 It is not an official rclone or MyGo application.
 
 **Version status:** the latest published preview is
-[v0.1.0-alpha.4](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.4).
+[v0.1.0-alpha.5](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.5).
 This README describes that preview and the current development source.
 No stable release is available yet.
 
@@ -75,7 +75,7 @@ Available assets and platform validation are listed with each release.
 | Linux amd64 | `.deb` or `.tar.gz`; native tests, race detector and packaged CLI passed |
 | macOS amd64 / arm64 | DMG recommended, application ZIP available; native Intel/Apple Silicon tests and packaged CLI passed; manual GUI installation pending |
 
-The alpha.4 release includes signed MyGo update manifests and archives for all
+The alpha.5 release includes signed MyGo update manifests and archives for all
 five targets. Native CLI checks do not replace manual GUI installation or
 platform acceptance. The Windows amd64 preview update path passed automatic
 checking/download, signed replacement and relaunch with retained history and

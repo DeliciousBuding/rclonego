@@ -116,10 +116,10 @@ process kept running, and relaunch preserved history and preferences. A running
 transfer blocked update-triggered relaunch; after completion the new version
 started normally.
 
-The published alpha.4 installer can leave the unused `mygo-sqlite3.dll` from an
-older installation. The current source installer removes it; that correction
-will be included in the next release. The signed update path removes the old
-payload through MyGo's installed-file inventory.
+The published alpha.4 installer could leave the unused `mygo-sqlite3.dll` from an
+older installation. From alpha.5 onward, the installer removes that retired DLL
+on upgrade, and the signed update path removes old payloads through MyGo's
+installed-file inventory.
 
 ## 简体中文
 
@@ -194,7 +194,7 @@ Windows amd64 的 alpha.3 → alpha.4 预览升级已使用合成数据验证：
 传输运行时会阻止更新重启，传输完成后可正常启动新版本。
 
 已公开的 alpha.4 安装器可能留下旧安装中不再使用的 `mygo-sqlite3.dll`。
-当前源码安装器已加入清理，修正随下个发行交付；签名更新路径通过 MyGo 安装文件清单移除旧库。
+从 alpha.5 起，安装器升级时会自动清理该旧库；签名更新路径则通过 MyGo 安装文件清单移除旧文件。
 
 ## Legacy Data Ops Console migration / 旧客户端接管
 

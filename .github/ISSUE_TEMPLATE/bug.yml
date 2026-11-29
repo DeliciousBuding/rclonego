@@ -14,7 +14,7 @@ body:
     attributes:
       label: Versions and package / 版本与安装方式
       description: RcloneGo version, package type (installer / ZIP / DEB / DMG), interface (GUI / CLI / API), rclone version, OS and arch
-      placeholder: RcloneGo 0.1.0-alpha.4 (Windows installer, GUI), rclone v1.76.0, Windows 11 amd64
+      placeholder: RcloneGo 0.1.0-alpha.5 (Windows installer, GUI), rclone v1.76.0, Windows 11 amd64
     validations:
       required: true
   - type: textarea
