@@ -26,7 +26,7 @@ func storageHealth(since time.Time) ServiceHealth {
 // An unknown identity remains blocked. Legacy records never gain ownership
 // merely because their recorded PID happens to exist on the next startup.
 func interruptedProcessActive(job Job) bool {
-	if job.PID <= 0 || !processExists(job.PID) {
+	if job.PID <= 0 || !processExists(job.PID) || processHasExited(job.PID) {
 		return false
 	}
 	if job.ProcessIdentity == "" {
