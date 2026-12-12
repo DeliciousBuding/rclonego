@@ -147,7 +147,7 @@ Renamed standalone Windows executables use manual updates.
 
 ## Develop and contribute
 
-Requires Go 1.27.4+ and Python 3.12+. Native UI needs no JavaScript toolchain.
+Requires Go 1.27.5+ and Python 3.12+. Native UI needs no JavaScript toolchain.
 
 ```sh
 go run ./cmd/rclonego

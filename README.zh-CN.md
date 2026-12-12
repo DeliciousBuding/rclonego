@@ -127,7 +127,7 @@ MyGo 官方原生更新器支持签名发行包及稳定版/预览版通道，�
 
 ## 开发与贡献
 
-需要 Go 1.27.4+ 与 Python 3.12+。原生 UI 不需要 JavaScript 工具链。
+需要 Go 1.27.5+ 与 Python 3.12+。原生 UI 不需要 JavaScript 工具链。
 
 ```sh
 go run ./cmd/rclonego
