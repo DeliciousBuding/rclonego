@@ -20,10 +20,8 @@ one persistent scheduler.
 This is an independent community project under active alpha development.
 It is not an official rclone or MyGo application.
 
-**Version status:** the latest published preview is
-[v0.1.0-alpha.6](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.6).
-This README describes that preview and the current development source.
-No stable release is available yet.
+**Version status:** [Published previews](https://github.com/DeliciousBuding/rclonego/releases) are alpha releases.
+This README also describes the current development source; no stable release is available yet.
 
 <p align="center"><img src="assets/screenshots/overview-dark.png" width="900" alt="RcloneGo transfer overview with storage provider marks"></p>
 
@@ -147,7 +145,7 @@ Renamed standalone Windows executables use manual updates.
 
 ## Develop and contribute
 
-Requires Go 1.27.4+ and Python 3.12+. Native UI needs no JavaScript toolchain.
+Requires Go 1.27.5+ and Python 3.12+. Native UI needs no JavaScript toolchain.
 
 ```sh
 go run ./cmd/rclonego

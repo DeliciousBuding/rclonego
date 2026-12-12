@@ -109,9 +109,23 @@ jobs:
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: python scripts/build.py --platform ${{ matrix.target }} --require-signed-updates
-      - run: python scripts/check_native_package.py --platform ${{ matrix.target }}
+      - name: Verify native package binary
+        if: runner.os != 'Linux'
+        run: python scripts/check_native_package.py --platform ${{ matrix.target }}
       - run: python scripts/package.py --platform ${{ matrix.target }}
       - run: python scripts/check_artifacts.py --require-signed-updates --platform ${{ matrix.target }} ${{ runner.os == 'Windows' && '--require-installer' || '' }}
+      - name: Verify native CLI from the Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          debs=(dist/*/*-"${{ matrix.artifact }}".deb)
+          test "${#debs[@]}" -eq 1
+          root="$(mktemp -d)"
+          trap 'rm -rf -- "$root"' EXIT
+          dpkg-deb -x "${debs[0]}" "$root"
+          python scripts/check_native_package.py --platform "${{ matrix.target }}" --binary "$root/usr/bin/rclonego"
+
       - name: Remove temporary OS-signing credentials
         if: always() && inputs.require_os_signing && runner.os != 'Linux'
         run: python scripts/release_signing.py cleanup

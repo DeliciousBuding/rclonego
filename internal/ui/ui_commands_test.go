@@ -51,3 +51,26 @@ func TestCommandSearchNavigatesAndEscapeCloses(t *testing.T) {
 		t.Fatal("Escape did not dismiss command palette")
 	}
 }
+
+func TestCommandPaletteKeepsKeyboardSelectionVisible(t *testing.T) {
+	model := New(testApp(t), "")
+	tester := ui.NewTester(model.view, 900, 560)
+	tester.SetLocale("zh-Hans")
+	tester.Key(ui.Cmd, ui.KeyK)
+
+	// Wrap to the last command and back. The keyboard target must be on screen.
+	last := len(model.commands()) - 1
+	for _, step := range []struct {
+		key  ui.Key
+		want int
+	}{{ui.KeyUp, last}, {ui.KeyDown, 0}} {
+		tester.Key(0, step.key)
+		if model.commandIndex != step.want {
+			t.Fatalf("selected %d, want %d", model.commandIndex, step.want)
+		}
+		marker, ok := tester.Find("↵")
+		if !ok || marker.W <= 0 || marker.H <= 0 || marker.Y < 0 || marker.Y+marker.H > 560 {
+			t.Fatalf("selected command %d is off screen: marker=%+v found=%t", step.want, marker, ok)
+		}
+	}
+}

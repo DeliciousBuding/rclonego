@@ -18,9 +18,8 @@ RcloneGo 是管理传输、挂载与校验的原生桌面客户端，由
 
 项目处于 alpha 开发阶段，是独立社区项目，不代表 rclone 或 MyGo 官方。
 
-**版本状态：**最新公开预览版为
-[v0.1.0-alpha.6](https://github.com/DeliciousBuding/rclonego/releases/tag/v0.1.0-alpha.6)。
-本页描述该预览版与当前开发源码；目前尚无稳定版。
+**版本状态：**[已发布的预览版](https://github.com/DeliciousBuding/rclonego/releases)均属 alpha。
+本页也描述当前开发源码；目前尚无稳定版。
 
 <p align="center"><img src="assets/screenshots/overview-dark.png" width="900" alt="RcloneGo 传输总览与存储服务标识"></p>
 
@@ -127,7 +126,7 @@ MyGo 官方原生更新器支持签名发行包及稳定版/预览版通道，�
 
 ## 开发与贡献
 
-需要 Go 1.27.4+ 与 Python 3.12+。原生 UI 不需要 JavaScript 工具链。
+需要 Go 1.27.5+ 与 Python 3.12+。原生 UI 不需要 JavaScript 工具链。
 
 ```sh
 go run ./cmd/rclonego
