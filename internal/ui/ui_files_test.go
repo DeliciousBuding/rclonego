@@ -154,6 +154,52 @@ func TestUnrelatedCompletedJobsPreserveFileSelectionAndLocation(t *testing.T) {
 	}
 }
 
+func TestFileRefreshKeepsUnchangedSelectionByPath(t *testing.T) {
+	model := fileModel(t)
+	f := &model.filesUI
+	when := time.Now()
+	f.result.Entries[2].ModTime = &when
+	f.selection.Add("fixture:a.txt")
+	f.selection.Add("fixture:b.txt")
+	f.selected = 2
+
+	if saved := f.selectionForReload("fixture:Documents", f.offset); len(saved) != 0 {
+		t.Fatalf("navigation captured %d old selections", len(saved))
+	}
+	if saved := f.selectionForReload(f.path, 100); len(saved) != 0 {
+		t.Fatalf("different page captured %d old selections", len(saved))
+	}
+	saved := f.selectionForReload(f.path, f.offset)
+	if len(saved) != 2 {
+		t.Fatalf("same-page refresh saved %d selections, want 2", len(saved))
+	}
+
+	f.selection.Clear()
+	f.selected = -1
+	sameTime := when.Add(0)
+	f.result.Entries = []core.DirectoryEntry{
+		{Name: "Aardvark", Path: "fixture:Aardvark", IsDir: true},
+		{Name: "a.txt", Path: "fixture:a.txt", Size: 99},
+		{Name: "b.txt", Path: "fixture:b.txt", Size: 24, ModTime: &sameTime},
+		{Name: "c.txt", Path: "fixture:c.txt", Size: 10},
+	}
+	f.restoreReloadSelection(saved)
+	list := browserEntries(f.result.Entries, f.query, f.order)
+	selection := workspaceSelection(list, &f.selection, f.selected)
+	if len(selection) != 1 || selection[0].Path != "fixture:b.txt" ||
+		f.selected < 0 || f.selected >= len(list) || list[f.selected].Path != "fixture:b.txt" {
+		t.Fatalf("refresh kept stale/incorrect selection: %+v; cursor=%d", selection, f.selected)
+	}
+
+	f.selection.Clear()
+	f.selected = -1
+	f.result.Entries = f.result.Entries[:2]
+	f.restoreReloadSelection(saved)
+	if f.selection.Len() != 0 || f.selected != -1 {
+		t.Fatal("missing or replaced rows inherited the selection")
+	}
+}
+
 func TestFileRefreshTracksWritesAndKeepsAFailedNavigation(t *testing.T) {
 	for _, test := range []struct {
 		name      string

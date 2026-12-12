@@ -87,6 +87,8 @@ func (s *nativeUI) loadFiles(value string, offset int) {
 		f.usageCancel()
 	}
 	f.usage, f.usageBusy, f.usageErr = core.DirectoryUsage{}, false, ""
+	selection := f.selectionForReload(value, offset)
+	query, order := f.query, f.order
 	f.selection.Clear()
 	f.selected = -1
 	f.generation++
@@ -114,8 +116,44 @@ func (s *nativeUI) loadFiles(value string, offset int) {
 				return
 			}
 			f.result, f.path = result, result.Path
+			if f.query == query && f.order == order {
+				f.restoreReloadSelection(selection)
+			}
 		})
 	}()
+}
+
+// Only a reload of the same visible page can carry a selection forward.
+func (f *fileWorkspaceState) selectionForReload(path string, offset int) []core.DirectoryEntry {
+	if f.result.Path == "" || f.result.Path != path || f.offset != offset ||
+		(f.selection.Len() == 0 && f.selected < 0) {
+		return nil
+	}
+	return workspaceSelection(browserEntries(f.result.Entries, f.query, f.order), &f.selection, f.selected)
+}
+
+func (f *fileWorkspaceState) restoreReloadSelection(previous []core.DirectoryEntry) {
+	if len(previous) == 0 {
+		return
+	}
+	selected := make(map[string]core.DirectoryEntry, len(previous))
+	for _, entry := range previous {
+		selected[entry.Path] = entry
+	}
+	for i, entry := range browserEntries(f.result.Entries, f.query, f.order) {
+		old, ok := selected[entry.Path]
+		if !ok || entry.IsDir != old.IsDir || entry.Size != old.Size {
+			continue
+		}
+		if (entry.ModTime == nil) != (old.ModTime == nil) ||
+			(entry.ModTime != nil && !entry.ModTime.Equal(*old.ModTime)) {
+			continue
+		}
+		f.selection.Add(entry.Path)
+		if f.selected < 0 {
+			f.selected = i
+		}
+	}
 }
 
 func (s *nativeUI) filesPage(c *ui.Context) {

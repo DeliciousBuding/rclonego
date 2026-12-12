@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refreshing the current file page keeps still-present selections with matching metadata, not the old row positions.
+- 刷新当前文件页后按路径留住未变化的选择，不沿用旧行号。
 - Update MyGo to 0.11.1. The command palette now scrolls the keyboard selection into view without overriding manual scrolling.
 - Windows builds in a Git checkout stage MyGo's temporary resources outside the source tree so concurrent Go tests cannot lose a linker input.
 - 升至 MyGo 0.11.1。命令面板随键盘选择滚动，不干扰手动滚动。
