@@ -49,10 +49,11 @@ older history remains in SQLite and can be read through paginated run queries
 and reports. Limits apply during startup and continued operation. Retrying an
 older run restores its rows before dispatch; eviction does not delete reports.
 
-Startup marks previously running steps interrupted. A still-existing process
-prevents duplicate dispatch; a stopped process allows the step to be retried.
-Recovery uses rclone's source/destination comparison. File-internal resumability
-depends on the backend and operation.
+Startup marks previously running steps interrupted. A live engine, even when
+paused by the operating system, prevents duplicate dispatch. On Linux, an exited
+engine waiting to be reaped does not block recovery. The queue's pause setting
+still applies. Recovery uses rclone's source/destination comparison; file-internal
+resumability depends on the backend and operation.
 
 ## Engine and process ownership
 
