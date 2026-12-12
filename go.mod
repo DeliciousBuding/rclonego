@@ -3,8 +3,7 @@ module github.com/DeliciousBuding/rclonego
 go 1.27.4
 
 require (
-	github.com/ebitengine/purego v0.11.3
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/fsnotify/fsnotify v1.10.1
 	golang.org/x/image v0.48.0
 )
@@ -12,6 +11,7 @@ require (
 require (
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/ulikunitz/xz v0.5.17 // indirect
