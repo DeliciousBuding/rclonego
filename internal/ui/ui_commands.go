@@ -64,8 +64,7 @@ func (s *nativeUI) commandPalette(c *ui.Context) {
 		t := c.Theme()
 		styleDialogSurface(c, backdrop, panel, 480)
 		panel.MaxHeightPercent(80).Padding(16).Gap(8)
-		search := ui.SearchField(c.Key("command-search"), &s.commandQuery).AutoFocus().Placeholder(text(c, "搜索页面与操作…")).Label(text(c, "搜索命令")).
-			OnChange(func() { s.commandIndex = 0 })
+		search := ui.SearchField(c.Key("command-search"), &s.commandQuery).AutoFocus().Placeholder(text(c, "搜索页面与操作…")).Label(text(c, "搜索命令"))
 		var matches []desktopCommand
 		for _, command := range s.commands() {
 			if commandMatches(command.label, s.commandQuery, c.Locale()) {
@@ -76,16 +75,24 @@ func (s *nativeUI) commandPalette(c *ui.Context) {
 			ui.Text(c, text(c, "没有匹配的命令")).FontSize(12).TextColor(t.TextMuted)
 			return
 		}
+		// Reveal only on keyboard navigation or edits; leave manual scrolling alone.
+		reveal := search.Changed()
+		if reveal {
+			s.commandIndex = 0
+		}
 		if c.Shortcut(0, ui.KeyDown) {
+			reveal = true
 			s.commandIndex = (s.commandIndex + 1) % len(matches)
 		}
 		if c.Shortcut(0, ui.KeyUp) {
+			reveal = true
 			s.commandIndex = (s.commandIndex + len(matches) - 1) % len(matches)
 		}
 		s.commandIndex = min(max(s.commandIndex, 0), len(matches)-1)
 		activate := func(command desktopCommand) { s.commandOpen = false; command.run() }
 		if search.Submitted() || c.Shortcut(0, ui.KeyEnter) {
 			activate(matches[s.commandIndex])
+			return
 		}
 		contentScroll(c).MaxHeight(360).Gap(2).Children(func() {
 			for i, command := range matches {
@@ -94,6 +101,9 @@ func (s *nativeUI) commandPalette(c *ui.Context) {
 					OnClick(func() { activate(command) })
 				if i == s.commandIndex {
 					button.Background(paletteFor(t).navSelected)
+					if reveal {
+						button.ScrollIntoView()
+					}
 				} else if button.Hovered() {
 					button.Background(t.SurfaceHover)
 				}
