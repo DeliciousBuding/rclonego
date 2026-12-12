@@ -13,6 +13,7 @@ import urllib.request
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--platform", required=True)
 parser.add_argument("--directory", default="build")
+parser.add_argument("--binary", help="optional executable from an extracted native package")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 config = json.loads((root / "mygo.json").read_text(encoding="utf-8"))
@@ -22,9 +23,12 @@ if args.platform != f"{operating_system}/{architecture}":
     raise SystemExit("native package verification must run on the target architecture")
 stage = Path(args.directory).resolve() / f"{operating_system}-{architecture}"
 name = config["name"]
-executable = stage / (f"{name}.exe" if operating_system == "windows" else config["slug"])
-if operating_system == "darwin":
+if args.binary:
+    executable = Path(args.binary).absolute()
+elif operating_system == "darwin":
     executable = stage / f"{name}.app" / "Contents" / "MacOS" / name
+else:
+    executable = stage / (f"{name}.exe" if operating_system == "windows" else config["slug"])
 
 with tempfile.TemporaryDirectory(prefix="rclonego-package-check-") as profile:
     env = os.environ.copy()

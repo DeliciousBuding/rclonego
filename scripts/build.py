@@ -93,6 +93,8 @@ parser.add_argument("--require-os-signing", action="store_true",
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 env = os.environ.copy()
+# Follow MyGo's pure-Go release path even when the caller enables cgo.
+env["CGO_ENABLED"] = "0"
 config = json.loads((root / "mygo.json").read_text(encoding="utf-8"))
 build_config = signing_configuration(config, env, root)
 updates = config.get("updates")

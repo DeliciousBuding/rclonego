@@ -31,7 +31,9 @@ successful compilation does not qualify them as installable update archives.
 `scripts/package.py --platform <target>` prepares no-install artifacts,
 SHA256SUMS and the Go/native dependency inventory.
 `scripts/check_native_package.py --platform <target>` runs the built CLI on the
-matching native architecture and verifies its version and embedded licenses.
+matching native architecture and verifies its version, embedded licenses, and SQLite startup.
+Release builds pin `CGO_ENABLED=0` so the local C compiler cannot change the runtime ABI.
+The Linux job runs the same check with `--binary` against the extracted `.deb` launcher.
 The release workflow requires each platform's recommended installer/package,
 checks executable architecture and archive permissions, and then verifies signed
 update archives. Native CLI validation does not replace manual GUI installation.
@@ -174,7 +176,8 @@ Linux 运行 race；macOS 明确区分 Intel 与 Apple Silicon。每个目标使
 macOS 磁盘镜像和签名需要 macOS 主机。
 `scripts/package.py --platform <target>` 整理免安装产物、SHA256SUMS 和 Go/原生依赖清单。
 `scripts/check_native_package.py --platform <target>` 在对应原生架构运行打包后的 CLI，
-核对版本与内嵌许可。发行流程要求各平台推荐的安装器/包，核对二进制架构、归档内容和
+核对版本、内嵌许可及 SQLite 启动。发行构建固定 `CGO_ENABLED=0`，避免本机 C 编译器改变 ABI；Linux job 用 `--binary` 验解包后 `.deb` 的实际入口。
+发行流程要求各平台推荐的安装器/包，核对二进制架构、归档内容和
 执行权限，再验证签名更新归档。原生 CLI 验证不替代人工图形界面安装验收。
 
 发布工作流核验版本、测试和归档内容，再组装 GitHub **draft release**，
