@@ -2,12 +2,21 @@
 
 ## Unreleased
 
-- Refreshing the current file page keeps still-present selections with matching metadata, not the old row positions.
-- 刷新当前文件页后按路径留住未变化的选择，不沿用旧行号。
-- Update MyGo to 0.11.1. The command palette now scrolls the keyboard selection into view without overriding manual scrolling.
-- Windows builds in a Git checkout stage MyGo's temporary resources outside the source tree so concurrent Go tests cannot lose a linker input.
-- 升至 MyGo 0.11.1。命令面板随键盘选择滚动，不干扰手动滚动。
-- Git 工作区内构建 Windows 版本时隔离 MyGo 临时资源，避免并行 Go 测试丢失链接输入。
+## 0.1.0-alpha.7 - 2026-12-12
+
+### English
+
+- Keep selected files after refresh when their identity and metadata have not changed.
+- Keep the keyboard selection visible in the command palette without overriding manual scrolling.
+- Refuse to treat a truncated remote listing as complete.
+- Update MyGo to 0.11.1 and Go to 1.27.5. Isolate Windows build resources and verify the real Linux DEB entry point.
+
+### 简体中文
+
+- 刷新后保留身份和元数据未改变的文件选择。
+- 命令面板跟随键盘选择滚动，不干扰手动滚动。
+- 不再把截断的远程文件列表当作完整结果。
+- 升级到 MyGo 0.11.1 和 Go 1.27.5，隔离 Windows 构建资源，并验证 Linux DEB 的实际入口。
 
 ## 0.1.0-alpha.6 - 2026-11-29
 
