@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Update MyGo to 0.11.1. The command palette now scrolls the keyboard selection into view without overriding manual scrolling.
+- Windows builds in a Git checkout stage MyGo's temporary resources outside the source tree so concurrent Go tests cannot lose a linker input.
+- 升至 MyGo 0.11.1。命令面板随键盘选择滚动，不干扰手动滚动。
+- Git 工作区内构建 Windows 版本时隔离 MyGo 临时资源，避免并行 Go 测试丢失链接输入。
+
 ## 0.1.0-alpha.6 - 2026-11-29
 
 ### English

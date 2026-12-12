@@ -45,7 +45,7 @@ def signing_configuration(config, environment, root):
 
 
 def copy_build_source(root, destination):
-    # Signing configuration is applied only to this disposable source snapshot.
+    # Keep MyGo's temporary resources and signing configuration in this snapshot.
     # Include current source changes, but no ignored profiles, logs or secrets.
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -183,7 +183,10 @@ if args.platform:
     command += ["-platform", args.platform]
 with tempfile.TemporaryDirectory(prefix="rclonego-build-") as snapshot:
     build_root = root
-    if build_config != config:
+    # MyGo creates and removes a .syso under cmd while linking on Windows.
+    # Let parallel Go tests see a stable checkout, including for unsigned builds.
+    # Preserve standalone unsigned builds from a source archive without Git.
+    if build_config != config or (root / ".git").exists():
         build_root = Path(snapshot)
         copy_build_source(root, build_root)
         (build_root / "mygo.json").write_text(
