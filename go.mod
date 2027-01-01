@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/egoist/mygo v0.11.1
 	github.com/fsnotify/fsnotify v1.10.1
-	golang.org/x/image v0.48.0
+	golang.org/x/image v0.49.0
 )
 
 require (
@@ -18,8 +18,8 @@ require (
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
 
 tool github.com/egoist/mygo/cmd/mygo
